@@ -403,6 +403,8 @@ begin
     AContext + ': botao de calendario nao ocupa uma caixa separada do texto.');
   Require(ADate.ActionButton.BoundsRect.Right <= ADate.Width,
     AContext + ': caixa de acao ultrapassou o chrome do campo.');
+  Require((ADate.ActionButton.Width = 32) and (ADate.PickerControl.Left = 10),
+    AContext + ': data e hora devem usar a largura e o recuo do ButtonEdit.');
 end;
 
 procedure TModalExercise.Timeout(Sender: TObject);
@@ -1060,6 +1062,14 @@ begin
       'Escape fisico nao cancelou/fechou a selecao alterada pelo icone.');
     Require(LDate.PickerControl.Focused,
       'Escape nao devolveu foco seguro ao picker nativo.');
+
+    TraceStage('fisico: popup pelo F4');
+    PhysicalWindowKey(LDate.PickerControl.Handle, VK_F4);
+    Require(LDate.PopupVisible, 'F4 nao abriu o popup do calendario.');
+    PhysicalWindowKey(FindPopup(LDate).Handle, VK_ESCAPE);
+    Require(not LDate.PopupVisible and LDate.PickerControl.Focused and
+      SameValue(LDate.DateTime, LOriginal),
+      'Escape apos F4 deve preservar a data e devolver o foco.');
 
     LOriginal := LDate.DateTime;
     TraceStage('fisico: selecionar dia e confirmar');

@@ -104,6 +104,7 @@ type
     InputFocusBorderWidth: Single;
     InputUnderlineHeight: Single;
     InputNativeHorizontalPadding: Single;
+    InputActionNativeLeftPadding: Single;
     InputNativeRightReserveWithIcon: Single;
     InputIconColumnWidth: Single;
     InputIconSize: Single;
@@ -220,6 +221,7 @@ type
     ComboBoxPopupCheck: TAlphaColor;
     ComboBoxPopupSeparator: TAlphaColor;
     DateTimeDefaultWidth: Single;
+    DateTimeActionButtonWidth: Single;
     DateTimeDefaultHeight: Single;
     DateTimeDefaultCornerRadius: Single;
     DateTimeChromeTop: Single;

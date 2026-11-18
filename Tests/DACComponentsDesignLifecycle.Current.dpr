@@ -214,6 +214,40 @@ begin
   end;
 end;
 
+procedure RunComboValuesStreaming;
+var
+  LCombo, LLoaded: TDACComboBox;
+  LForm, LLoadedForm: TForm;
+  LStream: TMemoryStream;
+begin
+  System.Classes.RegisterClass(TDACComboBox);
+  LForm := TForm.CreateNew(nil);
+  LLoadedForm := TForm.CreateNew(nil);
+  LStream := TMemoryStream.Create;
+  try
+    LCombo := TDACComboBox.Create(LForm);
+    LCombo.Name := 'PaymentMethod';
+    LCombo.Parent := LForm;
+    LCombo.Items.Add('Pix');
+    LCombo.Items.Add('Pix');
+    LCombo.Values.Add('3');
+    LCombo.Values.Add('5');
+    LCombo.Value := '5';
+    LStream.WriteComponent(LForm);
+    LStream.Position := 0;
+    LStream.ReadComponent(LLoadedForm);
+    LLoaded := LLoadedForm.FindComponent('PaymentMethod') as TDACComboBox;
+    Require(Assigned(LLoaded) and (LLoaded.Values.Count = 2) and
+      (LLoaded.ItemIndex = 1) and (LLoaded.Text = 'Pix') and (LLoaded.Value = '5') and
+      not LLoaded.HandleAllocated,
+      'DFM deve preservar Values e a selecao mesmo com texto duplicado.');
+  finally
+    LStream.Free;
+    LLoadedForm.Free;
+    LForm.Free;
+  end;
+end;
+
 procedure RunDateTimeDesignerInsertion;
 var
   LDate: TDACDateTimePicker;
@@ -284,6 +318,7 @@ begin
     Writeln('TDACButtonEdit designer insertion: PASS');
     RunNumericSuffixDesignerInsertion;
     RunNumericBcdStreaming;
+    RunComboValuesStreaming;
     RunDateTimeDesignerInsertion;
     Writeln('TDACDateTimePicker designer insertion: PASS');
     RunLifecycle;

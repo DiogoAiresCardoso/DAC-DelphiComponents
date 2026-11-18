@@ -58,6 +58,7 @@ type
   protected
     procedure CreateWnd; override;
     procedure Loaded; override;
+    function NativeLeftPadding(const ATokens: TDACControlTokens): Integer; override;
     procedure Resize; override;
     procedure SetBindingCanModify(const AValue: Boolean);
   public
@@ -257,6 +258,11 @@ begin
   end;
   UpdateActionState;
   UpdateActionLayout;
+end;
+
+function TDACButtonEdit.NativeLeftPadding(const ATokens: TDACControlTokens): Integer;
+begin
+  Result := Round(ATokens.InputActionNativeLeftPadding);
 end;
 
 procedure TDACButtonEdit.ResolveInputActionSurface(

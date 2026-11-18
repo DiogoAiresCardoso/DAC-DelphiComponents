@@ -397,6 +397,12 @@ begin
     'ButtonEdit deixou de herdar diretamente do Edit canonico.');
   Require(CountMaskEditDescendants(AButtonEdit) = 1,
     'ButtonEdit deve possuir somente o TMaskEdit herdado do Edit.');
+  Require((AButtonEdit.EditControl.Left = 10) and
+    (AEdit.EditControl.Left = 16),
+    'O recuo compacto deve ser aplicado somente ao ButtonEdit.');
+  Require((AButtonEdit.ButtonWidth = 32) and
+    (AButtonEdit.ButtonControl.Width = 32),
+    'A largura padrao da area de busca do ButtonEdit deve ser 32.');
   Require(AButtonEdit.EditControl.BoundsRect.Right <=
     AButtonEdit.ButtonControl.Left,
     'Editor nativo invadiu a caixa de acao do ButtonEdit.');
@@ -539,7 +545,9 @@ end;
 procedure RequireNumericEditContract(const ANumeric: TDACNumericEdit);
 var
   LEditorBounds: TRect;
+  LEditorWidthWithSuffix: Integer;
   LExpected: string;
+  LSuffixLabelWidth: Integer;
   LTokens: TDACControlTokens;
 begin
   Require(TDACNumericEdit.ClassParent = TDACEdit,
@@ -587,19 +595,32 @@ begin
   LEditorBounds := ANumeric.EditControl.BoundsRect;
   LExpected := ANumeric.Text;
   ANumeric.SuffixText := 'kg';
-  Require((ANumeric.SuffixPosition = nspRight) and
+  LTokens := TDACComponentStyle.ResolveForSurface(ANumeric,
+    ANumeric.ThemeMode).Tokens.Controls;
+  LSuffixLabelWidth := ANumeric.SuffixWidth -
+    Round(LTokens.ButtonInputActionDividerWidth);
+  LEditorWidthWithSuffix := ANumeric.EditControl.Width;
+  Require((ANumeric.SuffixWidth = 32) and
+    (ANumeric.SuffixWidth = Round(LTokens.ButtonEditDefaultButtonWidth)),
+    'O texto fixo e o botao de busca devem usar a mesma largura padrao.');
+  Require((ANumeric.SuffixPosition = nspRight) and ANumeric.SuffixControl.Visible and
+    (ANumeric.SuffixControl.Width = LSuffixLabelWidth) and
     (ANumeric.EditControl.Left = LEditorBounds.Left) and
     (ANumeric.EditControl.BoundsRect.Right <= ANumeric.SuffixControl.Left),
     'Sufixo padrao deve reservar espaco a direita.');
   ANumeric.SuffixPosition := nspLeft;
-  Require((ANumeric.SuffixControl.BoundsRect.Right <= ANumeric.EditControl.Left) and
+  Require((ANumeric.SuffixControl.Width = LSuffixLabelWidth) and
+    (ANumeric.SuffixControl.BoundsRect.Right <= ANumeric.EditControl.Left) and
+    (ANumeric.EditControl.Width = LEditorWidthWithSuffix) and
     (ANumeric.EditControl.BoundsRect.Right = LEditorBounds.Right),
     'Sufixo a esquerda deve liberar o espaco que ocupava a direita.');
   Require(ANumeric.EditControl.Focused and (ANumeric.Text = LExpected) and
     (ANumeric.EditControl.SelStart = 1) and (ANumeric.EditControl.SelLength = 2),
     'Trocar o lado deve preservar o texto, o foco e a selecao.');
-  LTokens := TDACComponentStyle.ResolveForSurface(ANumeric,
-    ANumeric.ThemeMode).Tokens.Controls;
+  ANumeric.SuffixWidth := 48;
+  Require((ANumeric.SuffixControl.Width = LSuffixLabelWidth + 16) and
+    (ANumeric.EditControl.Width = LEditorWidthWithSuffix - 16),
+    'SuffixWidth deve continuar aceitando uma largura personalizada.');
   TDACEdit(ANumeric).Status := mesDanger;
   Require(ANumeric.SuffixControl.TextColor = LTokens.FieldDangerText,
     'Sufixo nao acompanhou a mudanca para erro pelo TDACEdit.');
@@ -610,6 +631,7 @@ begin
   Require(not ANumeric.SuffixControl.Visible and
     EqualRect(ANumeric.EditControl.BoundsRect, LEditorBounds),
     'Remover o sufixo deve restaurar toda a largura do editor.');
+  ANumeric.SuffixWidth := DACNumericEditDefaultSuffixWidth;
   ANumeric.SuffixPosition := nspRight;
 end;
 
@@ -809,6 +831,65 @@ begin
     FormatSettings := LSettings;
     LProbe.Free;
   end;
+end;
+
+procedure RequireComboBoxValues(const ACombo: TDACComboBox;
+  const AProbe: TChangeProbe);
+var
+  LValue: string;
+begin
+  ACombo.Items.Add('Pix');
+  ACombo.Items.Add('Pix');
+  ACombo.Items.Add('Boleto');
+  ACombo.Items.Add('Cartao');
+  ACombo.ItemIndex := 0;
+  Require((ACombo.Text = 'Pix') and not ACombo.TryGetValue(LValue),
+    'Um combo sem Values deve continuar exibindo o texto sem fornecer um codigo.');
+
+  ACombo.Values.Add('pix');
+  ACombo.Values.Add('PIX');
+  ACombo.Values.Add('');
+  Require((ACombo.Value = 'pix') and ACombo.TryGetValue(LValue) and (LValue = 'pix'),
+    'O valor selecionado deve corresponder ao mesmo indice em Values.');
+
+  AProbe.Count := 0;
+  ACombo.OnChange := AProbe.Changed;
+  try
+    ACombo.Value := 'PIX';
+    Require((ACombo.ItemIndex = 1) and (ACombo.Text = 'Pix') and (AProbe.Count = 0),
+      'Atribuir Value deve selecionar pelo codigo exato com a semantica de ItemIndex.');
+    ACombo.SimulateDropDownClick(0);
+    Require((ACombo.ItemIndex = 0) and (ACombo.Value = 'pix') and (AProbe.Count = 1),
+      'Escolher um rotulo duplicado deve atualizar Value e disparar OnChange.');
+  finally
+    ACombo.OnChange := nil;
+  end;
+
+  ACombo.ItemIndex := 2;
+  Require(ACombo.TryGetValue(LValue) and (LValue = ''),
+    'TryGetValue deve distinguir um codigo vazio de um item sem mapeamento.');
+  ACombo.ItemIndex := 3;
+  Require(not ACombo.TryGetValue(LValue) and (ACombo.Value = ''),
+    'Itens sem codigo nao devem devolver o texto como valor.');
+
+  ACombo.Values.Add('cartao');
+  ACombo.Values.Add('excedente');
+  ACombo.Value := 'excedente';
+  Require((ACombo.ItemIndex = -1) and not ACombo.TryGetValue(LValue),
+    'Um codigo sem item correspondente nao deve selecionar outro item.');
+
+  ACombo.Style := csDropDown;
+  ACombo.Value := 'PIX';
+  ACombo.SetFocus;
+  SendMessage(GetFocus, EM_SETSEL, 0, -1);
+  SendMessage(GetFocus, WM_CHAR, Ord('X'), 1);
+  Application.ProcessMessages;
+  Require((ACombo.Text = 'X') and not ACombo.TryGetValue(LValue),
+    Format('Digitacao deve limpar o codigo anterior. Text=%s, Value=%s, ItemIndex=%d.',
+      [ACombo.Text, ACombo.Value, ACombo.ItemIndex]));
+  ACombo.Style := csDropDownList;
+  ACombo.Items.Clear;
+  ACombo.Values.Clear;
 end;
 
 procedure RequireRuntimeValidation(const AEdit, ANext: TDACEdit;
@@ -1059,6 +1140,7 @@ begin
     RequireButtonEditParity(LEdit, LButtonEdit, LProbe);
     RequireButtonEditSearchKey(LForm, LButtonEdit, LProbe);
     RequireNumericEditContract(LNumeric);
+    RequireComboBoxValues(LCombo, LProbe);
 
     LProbe.Count := 0;
     RequireSelectorContract(LCheck, LProbe);

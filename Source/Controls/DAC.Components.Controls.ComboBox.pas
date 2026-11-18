@@ -72,6 +72,7 @@ type
     FTabStopBeforeLoading: Boolean;
     FThemeMode: TDACThemeMode;
     FText: string;
+    FValues: TStrings;
     FVariant: TDACInputVariant;
     FStyle: TComboBoxStyle;
     FValidator: TDACFieldValidator;
@@ -110,6 +111,7 @@ type
     function GetItems: TStrings;
     function GetStyle: TComboBoxStyle;
     function GetText: string;
+    function GetValue: string;
     function HasLabel: Boolean;
     function HasSupportText: Boolean;
     function InputFontSize: Integer;
@@ -141,6 +143,8 @@ type
     procedure SetStyle(const AValue: TComboBoxStyle);
     procedure SetText(const AValue: string);
     procedure SetThemeMode(const AValue: TDACThemeMode);
+    procedure SetValue(const AValue: string);
+    procedure SetValues(const AValue: TStrings);
     procedure SetVariant(const AValue: TDACInputVariant);
     procedure ShowDropDown;
     procedure ToggleDropDown;
@@ -166,6 +170,7 @@ type
     destructor Destroy; override;
     procedure SetBounds(ALeft, ATop, AWidth, AHeight: Integer); override;
     function LabelFontSize: Integer;
+    function TryGetValue(out AValue: string): Boolean;
     function Validate: Boolean;
     function PopupVisible: Boolean;
     function ResolvedChromeColor: TAlphaColor;
@@ -192,8 +197,8 @@ type
     property Font;
     property HelperText: string read FHelperText write SetHelperText;
     property InputSize: TDACInputSize read FInputSize write SetInputSize default misSmall;
-    property ItemIndex: Integer read GetItemIndex write SetItemIndex default -1;
     property Items: TStrings read GetItems write SetItems;
+    property ItemIndex: Integer read GetItemIndex write SetItemIndex default -1;
     property LabelText: string read FLabelText write SetLabelText;
     property Loading: Boolean read FLoading write SetLoading default False;
     property ParentFont;
@@ -208,6 +213,8 @@ type
     property TabStop default True;
     property Text: string read GetText write SetText;
     property ThemeMode: TDACThemeMode read FThemeMode write SetThemeMode default dtmInherit;
+    property Value: string read GetValue write SetValue stored False;
+    property Values: TStrings read FValues write SetValues;
     property Variant: TDACInputVariant read FVariant write SetVariant default mivOutlined;
     property Visible;
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
@@ -423,6 +430,7 @@ begin
 
   FItems := TStringList.Create;
   FItems.OnChange := ItemsChanged;
+  FValues := TStringList.Create;
 
   FCombo := TDACNativeComboBox.Create(Self);
   { Parenting remains deferred until the wrapper has a complete HWND chain,
@@ -482,6 +490,7 @@ begin
   FDropDownForm.Free;
   FDesignValueLabel.Free;
   FCombo.Free;
+  FValues.Free;
   FItems.Free;
   FFieldText.Free;
   FPaintBox.Free;
@@ -614,15 +623,20 @@ begin
   if (FCombo <> nil) and FCombo.HandleAllocated then
   begin
     FItemIndex := FCombo.ItemIndex;
-    if (FItemIndex >= 0) and (FItemIndex < FItems.Count) then
+    if FStyle = csDropDown then
+    begin
+      FText := FCombo.Text;
+      { The native combo can keep its selected index after the edit text changes. }
+      if (FItemIndex < 0) or (FItemIndex >= FItems.Count) or
+        (FText <> FItems[FItemIndex]) then
+        FItemIndex := -1;
+    end
+    else if (FItemIndex >= 0) and (FItemIndex < FItems.Count) then
       FText := FItems[FItemIndex]
     else
     begin
       FItemIndex := -1;
-      if FStyle = csDropDown then
-        FText := FCombo.Text
-      else
-        FText := '';
+      FText := '';
     end;
   end;
   Redraw;
@@ -977,6 +991,11 @@ begin
   Result := FText;
 end;
 
+function TDACComboBox.GetValue: string;
+begin
+  TryGetValue(Result);
+end;
+
 function TDACComboBox.HasLabel: Boolean;
 begin
   Result := FLabelText.Trim <> '';
@@ -1224,7 +1243,9 @@ procedure TDACComboBox.ResolveTextState(const AValue: string);
 var
   LIndex: Integer;
 begin
-  LIndex := FItems.IndexOf(AValue);
+  LIndex := FItemIndex;
+  if (LIndex < 0) or (LIndex >= FItems.Count) or (FItems[LIndex] <> AValue) then
+    LIndex := FItems.IndexOf(AValue);
   if LIndex >= 0 then
   begin
     FItemIndex := LIndex;
@@ -1479,6 +1500,34 @@ begin
   ResolveTextState(AValue);
   SynchronizeNative;
   Redraw;
+end;
+
+procedure TDACComboBox.SetValue(const AValue: string);
+var
+  I: Integer;
+begin
+  for I := 0 to Min(FItems.Count, FValues.Count) - 1 do
+    if FValues[I] = AValue then
+    begin
+      SetItemIndex(I);
+      Exit;
+    end;
+  SetItemIndex(-1);
+end;
+
+procedure TDACComboBox.SetValues(const AValue: TStrings);
+begin
+  FValues.Assign(AValue);
+end;
+
+function TDACComboBox.TryGetValue(out AValue: string): Boolean;
+begin
+  Result := (FItemIndex >= 0) and (FItemIndex < FItems.Count) and
+    (FItemIndex < FValues.Count);
+  if Result then
+    AValue := FValues[FItemIndex]
+  else
+    AValue := '';
 end;
 
 procedure TDACComboBox.SetThemeMode(const AValue: TDACThemeMode);

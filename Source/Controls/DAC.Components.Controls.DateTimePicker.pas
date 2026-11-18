@@ -113,6 +113,7 @@ type
     procedure Loaded; override;
     procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
       X, Y: Integer); override;
+    function NativeLeftPadding(const ATokens: TDACControlTokens): Integer; override;
     procedure Notification(AComponent: TComponent;
       Operation: TOperation); override;
     procedure Resize; override;
@@ -727,6 +728,12 @@ begin
   UpdateActionLayout;
 end;
 
+function TDACDateTimePicker.NativeLeftPadding(
+  const ATokens: TDACControlTokens): Integer;
+begin
+  Result := Round(ATokens.InputActionNativeLeftPadding);
+end;
+
 procedure TDACDateTimePicker.ResolveInputActionSurface(
   const ASender: TObject; out AColor: TAlphaColor);
 begin
@@ -1027,7 +1034,7 @@ begin
   LChromeTop := InputChromeTop;
   LChromeHeight := Min(InputChromeHeight, Max(0, Height - LChromeTop));
   LRight := Max(LOuterInset, Width - LOuterInset);
-  LButtonWidth := Min(Round(LTokens.ButtonEditDefaultButtonWidth),
+  LButtonWidth := Min(Round(LTokens.DateTimeActionButtonWidth),
     Max(0, LRight - LOuterInset));
   LButtonLeft := Max(LOuterInset, LRight - LButtonWidth);
 

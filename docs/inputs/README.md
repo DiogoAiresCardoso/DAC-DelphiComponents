@@ -11,7 +11,7 @@ Use este guia para configurar os campos VCL da suíte DAC em um formulário Delp
 | `TDACNumericEdit` | Inteiro, decimal, moeda ou peso. Expõe `Value` e um bloco de texto opcional à esquerda ou à direita. | `DAC.Components.Controls.NumericEdit` |
 | `TDACDateTimePicker` | Campo mascarado com seletor de data ou hora. Expõe `DateTime` e `IsNull`. | `DAC.Components.Controls.DateTimePicker` |
 | `TDACMemo` | Texto de várias linhas com `Text`, `Lines`, `WordWrap` e `ScrollBars`. | `DAC.Components.Controls.Memo` |
-| `TDACComboBox` | Seleção em lista ou entrada editável. Expõe `Items`, `ItemIndex`, `Text` e `Style`. | `DAC.Components.Controls.ComboBox` |
+| `TDACComboBox` | Seleção em lista ou entrada editável. Expõe `Items` para os textos e `Values` para os códigos. | `DAC.Components.Controls.ComboBox` |
 
 Todos os componentes da tabela expõem `OnValidate` e `Validate`. O tipo `TDACFieldValidateEvent` fica em `DAC.Components.Controls.FieldSupport`. Os estados `mesNormal`, `mesSuccess`, `mesWarning` e `mesDanger` são declarados em `DAC.Components.Controls.Edit`.
 
@@ -95,7 +95,7 @@ Em `TDACButtonEdit`, configure `ButtonCaption`, `ButtonIconKind`, `ShowButtonIco
 | `UseGrouping` | Ativa o agrupamento de milhares no formato numérico do componente. A moeda regional, sem sufixo externo, usa o formato de moeda da RTL. |
 | `AllowNegative` | Permite negativos por padrão. No modo legado, `False` filtra o sinal negativo e atribuir um `Value` negativo resulta em zero. No modo exato, `False` rejeita a entrada negativa na validação. |
 | `Value` | Valor `Double` do modo legado. Leia-o depois de validar o texto. Durante uma entrada parcial, como apenas `-`, o componente pode conservar o último valor que conseguiu interpretar. |
-| `SuffixText` e `SuffixWidth` | Definem o texto fixo e sua largura reservada. Um texto vazio remove o bloco. O texto fixo fica separado do conteúdo editável. |
+| `SuffixText` e `SuffixWidth` | Definem o texto fixo e sua largura reservada. A largura padrão é de 32 px em ambos os lados, a mesma da lupa do `TDACButtonEdit`. Ajuste `SuffixWidth` para textos mais longos. Um texto vazio libera o espaço para o valor editável. |
 | `SuffixPosition` | `nspRight` é o padrão e coloca o bloco depois do valor. `nspLeft` coloca o mesmo bloco antes do valor, como um prefixo. A propriedade pode mudar durante a edição. |
 
 Use `SuffixText = '%'` para uma unidade visual em um campo percentual. O número `5` continua armazenado como `5`. Converta para `0,05` na aplicação se esse for o contrato de persistência. Em moeda ou peso, o bloco externo assume a apresentação do símbolo ou da unidade quando `SuffixText` recebe um valor. Para mostrar uma libra fixa antes do valor, configure `NumericKind = dnkCurrency`, `SuffixPosition = nspLeft` e `SuffixText = #163`.
@@ -136,9 +136,10 @@ end;
 
 ### Data, hora, memo e seleção
 
-- Em `TDACDateTimePicker`, escolha `PickerKind = dtkDate` ou `dtkTime` e inicialize `DateTime` com o valor da aplicação. Para representar ausência de valor, configure `AllowNull = True` antes de atribuir `IsNull = True`. `FormatString` configura a apresentação e a máscara. A conversão segue os parsers regionais de data e hora. Ao trocar `PickerKind`, ajuste `FormatString` para o novo tipo ou esvazie a propriedade para usar o formato regional curto. `TimeStepMinutes` ajusta o passo do seletor de hora. [API de data e hora](../../Source/Controls/DAC.Components.Controls.DateTimePicker.pas)
+- Em `TDACDateTimePicker`, escolha `PickerKind = dtkDate` ou `dtkTime` e inicialize `DateTime` com o valor da aplicação. Para representar ausência de valor, configure `AllowNull = True` antes de atribuir `IsNull = True`. `FormatString` configura a apresentação e a máscara. A conversão segue os parsers regionais de data e hora. Ao trocar `PickerKind`, ajuste `FormatString` para o novo tipo ou esvazie a propriedade para usar o formato regional curto. `TimeStepMinutes` ajusta o passo do seletor de hora. O botão do calendário ou relógio ocupa 32 px e o texto tem recuo de 10 px, como no `TDACButtonEdit`. [API de data e hora](../../Source/Controls/DAC.Components.Controls.DateTimePicker.pas)
 - Em `TDACMemo`, use `Text` para tratar o conteúdo inteiro ou `Lines` para manipular linhas. Configure `WordWrap` e `ScrollBars` conforme o espaço do formulário. A regra recebe o texto inteiro. [API do memo](../../Source/Controls/DAC.Components.Controls.Memo.pas)
 - Em `TDACComboBox`, use `Style = csDropDownList` para seleção e `Style = csDropDown` para permitir digitação. Preencha `Items` e use `ItemIndex` para identificar o item, com `-1` quando não há seleção. O texto livre de um combo editável pode ter `ItemIndex = -1`. Valide `AText` ou consulte `TDACComboBox(Sender).ItemIndex` conforme a regra. [API do combo](../../Source/Controls/DAC.Components.Controls.ComboBox.pas)
+- Para persistir códigos, preencha `Items` e `Values` na mesma ordem. Se `Items[0]` for `Pix` e `Values[0]` for `3`, a seleção retorna `Text = 'Pix'` e `Value = '3'`. Use `Value` para montar o JSON ou preencher o campo do banco e atribua o código a `Value` para restaurar a seleção. Os códigos são comparados exatamente como cadastrados. Atribuir um código desconhecido limpa a seleção. `TryGetValue` retorna `False` quando falta seleção ou código, distinguindo esse caso de um código vazio cadastrado. [API do combo](../../Source/Controls/DAC.Components.Controls.ComboBox.pas)
 
 ### Leitura segura de data e hora
 
@@ -247,7 +248,6 @@ object FormCampos: TFrmCampos
     Required = True
     SuffixPosition = nspRight
     SuffixText = '%'
-    SuffixWidth = 32
     TabOrder = 0
     UseGrouping = False
     Value = 125.000000000000000000
@@ -262,7 +262,6 @@ object FormCampos: TFrmCampos
     NumericKind = dnkCurrency
     SuffixPosition = nspLeft
     SuffixText = #163
-    SuffixWidth = 40
     TabOrder = 1
     Value = 5.000000000000000000
   end

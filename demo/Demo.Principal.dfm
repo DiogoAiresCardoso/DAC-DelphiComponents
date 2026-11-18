@@ -1245,7 +1245,6 @@ object Form1: TForm1
             LabelText = 'Peso com unidade fixa'
             NumericKind = dnkWeight
             SuffixText = 'kg'
-            SuffixWidth = 40
             TabOrder = 3
             Value = 25.375000000000000000
           end
@@ -1258,7 +1257,6 @@ object Form1: TForm1
             LabelText = 'Percentual'
             Required = True
             SuffixText = '%'
-            SuffixWidth = 32
             TabOrder = 4
             Value = 125.000000000000000000
             OnValidate = ValidatePercent
@@ -1272,7 +1270,6 @@ object Form1: TForm1
             NumericKind = dnkCurrency
             SuffixPosition = nspLeft
             SuffixText = #163
-            SuffixWidth = 40
             TabOrder = 5
             Value = 5.000000000000000000
           end
@@ -1287,7 +1284,6 @@ object Form1: TForm1
             NumericKind = dnkCurrency
             SuffixPosition = nspLeft
             SuffixText = 'R$'
-            SuffixWidth = 38
             TabOrder = 6
             ValueMode = nvmExactBcd
           end
@@ -1684,6 +1680,10 @@ object Form1: TForm1
             LabelText = 'Combo / Filled'
             TabOrder = 1
             Text = 'Opcao A'
+            Values.Strings = (
+              'A'
+              'B'
+              'C')
           end
           object demoComboError: TDACComboBox
             Left = 484

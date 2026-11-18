@@ -169,6 +169,7 @@ type
     procedure CreateWnd; override;
     procedure Loaded; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
+    function NativeLeftPadding(const ATokens: TDACControlTokens): Integer; virtual;
     procedure Resize; override;
     procedure SetBindingCanModify(const AValue: Boolean);
     procedure SetContentReserves(const ALeft, ARight: Integer);
@@ -962,6 +963,11 @@ begin
   Redraw;
 end;
 
+function TDACEdit.NativeLeftPadding(const ATokens: TDACControlTokens): Integer;
+begin
+  Result := Round(ATokens.InputNativeHorizontalPadding);
+end;
+
 function TDACEdit.Pixels(const AValue: Integer): Integer;
 begin
   Result := AValue;
@@ -1286,7 +1292,6 @@ end;
 
 procedure TDACEdit.UpdateChildBounds;
 var
-  LHorizontalPadding: Integer;
   LInputHeight: Integer;
   LLeftPadding: Integer;
   LRightPadding: Integer;
@@ -1323,9 +1328,8 @@ begin
     FDesignValueLabel.Visible := False;
 
   LTokens := ResolvedTokens;
-  LHorizontalPadding := Pixels(Round(LTokens.InputNativeHorizontalPadding));
-  LLeftPadding := LHorizontalPadding + FLeftContentReserve;
-  LRightPadding := LHorizontalPadding;
+  LLeftPadding := Pixels(NativeLeftPadding(LTokens)) + FLeftContentReserve;
+  LRightPadding := Pixels(Round(LTokens.InputNativeHorizontalPadding));
   if HasRightIcon then
     LRightPadding := Pixels(Round(LTokens.InputNativeRightReserveWithIcon));
   Inc(LRightPadding, FRightContentReserve);
@@ -1359,7 +1363,6 @@ end;
 
 procedure TDACEdit.UpdateDesignValuePreview;
 var
-  LHorizontalPadding: Integer;
   LInputHeight: Integer;
   LLeftPadding: Integer;
   LRightPadding: Integer;
@@ -1390,9 +1393,8 @@ begin
     FDesignValueLabel.Font.Color := EditVclColor(LTokens.InputText);
   FDesignValueLabel.Visible := LText <> '';
 
-  LHorizontalPadding := Pixels(Round(LTokens.InputNativeHorizontalPadding));
-  LLeftPadding := LHorizontalPadding + FLeftContentReserve;
-  LRightPadding := LHorizontalPadding;
+  LLeftPadding := Pixels(NativeLeftPadding(LTokens)) + FLeftContentReserve;
+  LRightPadding := Pixels(Round(LTokens.InputNativeHorizontalPadding));
   if HasRightIcon then
     LRightPadding := Pixels(Round(LTokens.InputNativeRightReserveWithIcon));
   Inc(LRightPadding, FRightContentReserve);

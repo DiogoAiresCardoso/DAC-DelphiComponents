@@ -135,7 +135,7 @@ type
       write SetSuffixPosition default nspRight;
     property SuffixText: string read FSuffixText write SetSuffixText;
     property SuffixWidth: Integer read FSuffixWidth write SetSuffixWidth
-      default DACButtonEditDefaultButtonWidth;
+      default DACNumericEditDefaultSuffixWidth;
     property ThemeMode: TDACThemeMode read GetThemeModeValue
       write SetThemeModeValue default dtmInherit;
     property UseGrouping: Boolean read FUseGrouping write SetUseGrouping
@@ -161,7 +161,7 @@ begin
   FAllowNegative := True;
   FDecimalPlaces := 0;
   FNumericKind := dnkNumber;
-  FSuffixWidth := DACButtonEditDefaultButtonWidth;
+  FSuffixWidth := DACNumericEditDefaultSuffixWidth;
   FUseGrouping := True;
   FWeightUnit := 'kg';
   { The fixed mekNumeric mask from the generic edit is intentionally not used.

@@ -13,9 +13,11 @@ const
   { Specialized single-line fields share one official initial/minimum width.
     Keep this compile-time token stable for constructors and DFM streaming. }
   DACSpecializedInputWidth = 160;
-  DACButtonEditDefaultButtonWidth = 48;
+  DACInputAccessoryDefaultWidth = 32;
+  DACButtonEditDefaultButtonWidth = DACInputAccessoryDefaultWidth;
   DACButtonEditDefaultCornerRadius = 8;
   DACEditDefaultCornerRadius = 8;
+  DACNumericEditDefaultSuffixWidth = DACInputAccessoryDefaultWidth;
   DACComboBoxDefaultCornerRadius = 8;
   DACDateTimeDefaultCornerRadius = 8;
   DACMemoDefaultCornerRadius = 8;
@@ -609,6 +611,7 @@ type
     InputFocusBorderWidth: Single;
     InputUnderlineHeight: Single;
     InputNativeHorizontalPadding: Single;
+    InputActionNativeLeftPadding: Single;
     InputNativeRightReserveWithIcon: Single;
     InputIconColumnWidth: Single;
     InputIconSize: Single;
@@ -730,6 +733,7 @@ type
     // TDACDateTimePicker and its owned Skia popup. These mirror every visual
     // measurement/surface in the current field, calendar and time picker.
     DateTimeDefaultWidth: Single;
+    DateTimeActionButtonWidth: Single;
     DateTimeDefaultHeight: Single;
     DateTimeDefaultCornerRadius: Single;
     DateTimeChromeTop: Single;
@@ -1426,6 +1430,7 @@ begin
   AValue.FieldSupportRowHeight := LSpacing.S16;
   AValue.FieldSupportTextSize := 9;
   AValue.DateTimeDefaultWidth := DACSpecializedInputWidth;
+  AValue.DateTimeActionButtonWidth := DACInputAccessoryDefaultWidth;
   AValue.DateTimeDefaultCornerRadius := DACDateTimeDefaultCornerRadius;
   AValue.DateTimeChromeTop := 24;
   AValue.DateTimeTextSize := 9;
@@ -1526,6 +1531,7 @@ begin
   AValue.InputFocusBorderWidth := 2;
   AValue.InputUnderlineHeight := 1;
   AValue.InputNativeHorizontalPadding := 16;
+  AValue.InputActionNativeLeftPadding := 10;
   AValue.InputNativeRightReserveWithIcon := 42;
   AValue.InputIconColumnWidth := 34;
   AValue.InputIconSize := 18;

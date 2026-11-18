@@ -9,6 +9,7 @@ implementation
 uses
   System.Classes,
   DesignIntf,
+  DAC.Components.Controls.Backdrop,
   DAC.Components.Controls.Badges,
   DAC.Components.Controls.Button,
   DAC.Components.Controls.ButtonEdit,
@@ -42,6 +43,7 @@ uses
 procedure Register;
 begin
   RegisterComponents('DAC Skia', [
+    TDACBackdrop,
     TDACContainer,
     TDACScrollContainer,
     TDACGridContainer,

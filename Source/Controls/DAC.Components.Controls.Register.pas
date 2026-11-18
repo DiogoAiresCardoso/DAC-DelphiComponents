@@ -8,6 +8,7 @@ implementation
 
 uses
   System.Classes,
+  DAC.Components.Controls.Backdrop,
   DAC.Components.Controls.Badges,
   DAC.Components.Controls.Button,
   DAC.Components.Controls.ButtonEdit,
@@ -42,6 +43,7 @@ uses
 
 procedure RegisterDACComponentClasses;
 begin
+  RegisterClass(TDACBackdrop);
   RegisterClass(TDACBadge);
   RegisterClass(TDACButton);
   RegisterClass(TDACButtonEdit);

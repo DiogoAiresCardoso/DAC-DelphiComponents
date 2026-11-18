@@ -18,6 +18,13 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="rtl.dcp"/>
+        <DCCReference Include="..\Source\DesignSystem\DAC.Components.DesignSystem.BackdropTokens.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Types.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Geometry.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Observer.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Window.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Session.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.pas"/>
         <DCCReference Include="designide.dcp"/>
         <DCCReference Include="dbrtl.dcp"/>
         <DCCReference Include="vcldb.dcp"/>

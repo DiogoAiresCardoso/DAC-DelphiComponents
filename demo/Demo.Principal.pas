@@ -18,6 +18,7 @@ uses
   Vcl.StdCtrls,
   DBTreeView.Demo.Main,
   TreeView.Demo.Main,
+  Backdrop.Demo.Main,
   DAC.Components.Controls.Badges,
   DAC.Components.Controls.Button,
   DAC.Components.Controls.ButtonEdit,
@@ -128,6 +129,7 @@ type
   private
     FDBTreeDemo: TDBTreeDemoForm;
     FTreeDemo: TTreeDemoForm;
+    FBackdropDemo: TBackdropDemoForm;
     FDashboardActivity: TDACContainer;
     FDashboardAgenda: TDACContainer;
     FDashboardCards: array[0..4] of TDACSummaryCard;
@@ -148,6 +150,7 @@ type
     procedure ApplyDemoLayout;
     function CanApplyRuntimeLayout: Boolean;
     procedure BuildDBTreeDemo;
+    procedure BuildBackdropDemo;
     procedure BuildTreeDemo;
     procedure BuildDemoNavigation;
     procedure BuildDashboard;
@@ -477,6 +480,30 @@ begin
   FDBTreeDemo.Parent := tsDBTreeView;
   FDBTreeDemo.Align := alClient;
   FDBTreeDemo.Visible := True;
+end;
+
+procedure TForm1.BuildBackdropDemo;
+var
+  LPage: TTabSheet;
+  LViewport: TDACScrollContainer;
+begin
+  if (csDesigning in ComponentState) or (FBackdropDemo <> nil) then Exit;
+  LPage := TTabSheet.Create(Self);
+  LPage.Name := 'tsBackdrop';
+  LPage.Caption := 'Backdrop';
+  LPage.PageControl := GalleryTabs;
+  LViewport := TDACScrollContainer.Create(Self);
+  LViewport.Parent := LPage;
+  LViewport.Align := alClient;
+  LViewport.AutoScroll := True;
+  FBackdropDemo := TBackdropDemoForm.Create(Self);
+  FBackdropDemo.BorderStyle := bsNone;
+  FBackdropDemo.Position := poDesigned;
+  FBackdropDemo.Constraints.MinWidth := 0;
+  FBackdropDemo.Constraints.MinHeight := 0;
+  FBackdropDemo.Parent := LViewport;
+  FBackdropDemo.SetBounds(0, 0, 960, 680);
+  FBackdropDemo.Visible := True;
 end;
 
 procedure TForm1.BuildDemoNavigation;
@@ -1487,6 +1514,7 @@ begin
   BuildDashboard;
   BuildDBTreeDemo;
   BuildTreeDemo;
+  BuildBackdropDemo;
   BuildDemoNavigation;
   BuildThemeToggle;
   TDACThemeManager.RegisterListener(Self, ThemeChanged);

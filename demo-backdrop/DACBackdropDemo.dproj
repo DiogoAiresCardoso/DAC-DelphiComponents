@@ -1,0 +1,32 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <ProjectGuid>{EB05BB80-E702-41C3-8842-E358F2E1E615}</ProjectGuid>
+    <MainSource>DACBackdropDemo.dpr</MainSource>
+    <ProjectVersion>18.3</ProjectVersion>
+    <FrameworkType>VCL</FrameworkType>
+    <Base>true</Base>
+    <Config Condition="'$(Config)'==''">Debug</Config>
+    <Platform Condition="'$(Platform)'==''">Win32</Platform>
+    <TargetedPlatforms>1</TargetedPlatforms>
+    <DCC_CBuilderOutput>None</DCC_CBuilderOutput>
+    <DCC_DcuOutput>..\Build\Backdrop\Demo\dcu</DCC_DcuOutput>
+    <DCC_ExeOutput>..\Build\Backdrop\Demo</DCC_ExeOutput>
+    <DAC_SkiaRoot Condition="'$(SKIADIR)'!=''">$(SKIADIR)</DAC_SkiaRoot>
+    <DAC_SkiaRoot Condition="'$(SKIADIR)'==''">$(MSBuildProjectDirectory)\..\..\Skia4Delphi</DAC_SkiaRoot>
+    <DCC_UnitSearchPath>..\demo;..\Source\Core;..\Source\DesignSystem;..\Source\Skia;..\Source\Controls;..\Source\Hooks;$(DAC_SkiaRoot)\Source;$(DAC_SkiaRoot)\Source\VCL;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+    <DCC_Namespace>System;Xml;Data;Datasnap;Web;Soap;Vcl;Vcl.Imaging;Winapi</DCC_Namespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <DelphiCompile Include="$(MainSource)"><MainSource>MainSource</MainSource></DelphiCompile>
+    <BuildConfiguration Include="Base"><Key>Base</Key><CfgParent/></BuildConfiguration>
+    <BuildConfiguration Include="Debug"><Key>Debug</Key><CfgParent>Base</CfgParent></BuildConfiguration>
+  </ItemGroup>
+  <Import Project="$(BDS)\Bin\CodeGear.Delphi.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Delphi.Targets')"/>
+  <Target Name="BeforeBuild">
+    <MakeDir Directories="$(MSBuildProjectDirectory)\..\Build\Backdrop\Resources"/>
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)" Command="&quot;$(BDS)\bin\brcc32.exe&quot; -fo&quot;$(MSBuildProjectDirectory)\..\Build\Backdrop\Resources\DACBackdropDemo.res&quot; DACBackdropDemo.rc"/>
+  </Target>
+  <Target Name="AfterBuild">
+    <Copy SourceFiles="$(DAC_SkiaRoot)\Binary\Shared\Win32\sk4d.dll" DestinationFolder="$(DCC_ExeOutput)"/>
+  </Target>
+</Project>

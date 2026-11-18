@@ -37,6 +37,13 @@ requires
   Skia.Package.RTL;
 
 contains
+  DAC.Components.DesignSystem.BackdropTokens in '..\Source\DesignSystem\DAC.Components.DesignSystem.BackdropTokens.pas',
+  DAC.Components.Controls.Backdrop.Types in '..\Source\Controls\DAC.Components.Controls.Backdrop.Types.pas',
+  DAC.Components.Controls.Backdrop.Geometry in '..\Source\Controls\DAC.Components.Controls.Backdrop.Geometry.pas',
+  DAC.Components.Controls.Backdrop.Observer in '..\Source\Controls\DAC.Components.Controls.Backdrop.Observer.pas',
+  DAC.Components.Controls.Backdrop.Window in '..\Source\Controls\DAC.Components.Controls.Backdrop.Window.pas',
+  DAC.Components.Controls.Backdrop.Session in '..\Source\Controls\DAC.Components.Controls.Backdrop.Session.pas',
+  DAC.Components.Controls.Backdrop in '..\Source\Controls\DAC.Components.Controls.Backdrop.pas',
   DAC.Components.Controls.TreeView.Types in '..\Source\Controls\DAC.Components.Controls.TreeView.Types.pas',
   DAC.Components.Controls.TreeView.Model in '..\Source\Controls\DAC.Components.Controls.TreeView.Model.pas',
   DAC.Components.Controls.TreeView.Column in '..\Source\Controls\DAC.Components.Controls.TreeView.Column.pas',

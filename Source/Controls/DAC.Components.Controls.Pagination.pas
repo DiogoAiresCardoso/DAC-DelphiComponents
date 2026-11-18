@@ -33,6 +33,10 @@ type
     FPaintBox: TSkPaintBox;
     FRenderer: TDACSkiaRenderer;
     FThemeMode: TDACThemeMode;
+    FUpdatingLayout: Boolean;
+    FMeasuredComboWidth: Integer;
+    FMeasuredPPI: Integer;
+    FScalingPPI: Integer;
     procedure ButtonClick(Sender: TObject);
     procedure CMEnabledChanged(var AMessage: TMessage); message CM_ENABLEDCHANGED;
     procedure CMParentColorChanged(var AMessage: TMessage); message CM_PARENTCOLORCHANGED;
@@ -44,7 +48,9 @@ type
     function IsParentChainVisible: Boolean;
     function PageButtonCount: Integer;
     function PageButtonStart: Integer;
+    function PageSizeComboWidth: Integer;
     function PageSizeDisplayText(const AValue: Integer): string;
+    function Pixels(const AValue: Single): Integer;
     function ParentSurfaceColor: TAlphaColor;
     procedure PageSizeItemsChanged(Sender: TObject);
     procedure PaintBoxDraw(Sender: TObject; const ACanvas: ISkCanvas;
@@ -66,12 +72,14 @@ type
     procedure UpdatePaintBoxBounds;
     procedure WMEraseBkgnd(var AMessage: TWMEraseBkgnd); message WM_ERASEBKGND;
   protected
+    procedure ChangeScale(M, D: Integer; isDpiChange: Boolean); override;
     procedure CreateWnd; override;
     procedure Loaded; override;
     procedure Resize; override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    procedure SetBounds(ALeft, ATop, AWidth, AHeight: Integer); override;
     function ResolvedBackgroundColor: TAlphaColor;
     procedure Redraw;
   published
@@ -113,6 +121,7 @@ implementation
 uses
   System.Math,
   System.SysUtils,
+  Vcl.Forms,
   DAC.Components.DesignSystem.ColorTokens,
   DAC.Components.DesignSystem.ComponentStyle,
   DAC.Components.DesignSystem.ControlTokens;
@@ -180,6 +189,20 @@ procedure TDACPagination.ButtonClick(Sender: TObject);
 begin
   if Sender is TDACButton then
     SelectButton(TDACButton(Sender).Tag);
+end;
+
+procedure TDACPagination.ChangeScale(M, D: Integer; isDpiChange: Boolean);
+begin
+  { VCL scales children before updating their parent's current DPI. Use the
+    target DPI during this pass so Resize does not restore the old metrics. }
+  if isDpiChange then
+    FScalingPPI := M;
+  try
+    inherited;
+    Redraw;
+  finally
+    FScalingPPI := 0;
+  end;
 end;
 procedure TDACPagination.CMEnabledChanged(var AMessage: TMessage);
 begin
@@ -278,20 +301,20 @@ procedure TDACPagination.PaintBoxDraw(Sender: TObject; const ACanvas: ISkCanvas;
   const ADest: TRectF; const AOpacity: Single);
 var
   LTokens: TDACControlTokens;
+  LBounds: TRectF;
+  LBorderWidth: Integer;
 begin
   if ACanvas = nil then
     Exit;
   LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+  LBorderWidth := Pixels(LTokens.PaginationBorderWidth);
+  LBounds := TRectF.Create(LBorderWidth / 2, LBorderWidth / 2,
+    ADest.Width - LBorderWidth / 2, ADest.Height - LBorderWidth / 2);
   ACanvas.Clear(ParentSurfaceColor);
-  FRenderer.FillRoundRect(ACanvas, TRectF.Create(LTokens.BorderWidth / 2,
-    LTokens.BorderWidth / 2, ADest.Width - (LTokens.BorderWidth / 2),
-    ADest.Height - (LTokens.BorderWidth / 2)), LTokens.PaginationBackground,
-    LTokens.PaginationRadius, LTokens.AlphaOpaque);
-  FRenderer.StrokeRoundRect(ACanvas, TRectF.Create(LTokens.BorderWidth / 2,
-    LTokens.BorderWidth / 2, ADest.Width - (LTokens.BorderWidth / 2),
-    ADest.Height - (LTokens.BorderWidth / 2)), LTokens.PaginationBorder,
-    LTokens.PaginationRadius, LTokens.PaginationBorderWidth,
-    LTokens.AlphaOpaque);
+  FRenderer.FillRoundRect(ACanvas, LBounds, LTokens.PaginationBackground,
+    Pixels(LTokens.PaginationRadius), LTokens.AlphaOpaque);
+  FRenderer.StrokeRoundRect(ACanvas, LBounds, LTokens.PaginationBorder,
+    Pixels(LTokens.PaginationRadius), LBorderWidth, LTokens.AlphaOpaque);
 end;
 
 function TDACPagination.ParentSurfaceColor: TAlphaColor;
@@ -305,25 +328,85 @@ begin
 end;
 
 function TDACPagination.PageButtonCount: Integer;
+var
+  LAvailable: Integer;
+  LButtonSize: Integer;
+  LComboWidth: Integer;
+  LGap: Integer;
+  LTokens: TDACControlTokens;
 begin
-  Result := Min(TDACComponentStyle.ResolveForSurface(Self, FThemeMode).
-    Tokens.Controls.PaginationVisiblePageButtonCount, Max(0, FPageCount));
+  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+  LButtonSize := Pixels(LTokens.PaginationButtonSize);
+  LGap := Pixels(LTokens.PaginationGap);
+  LAvailable := Width - LGap;
+  LComboWidth := PageSizeComboWidth;
+  { Keep all four navigation actions and the selected page. On narrower hosts
+    reduce the number of page shortcuts before moving the selector below. }
+  if FShowPageSize and (LAvailable >= 5 * LButtonSize + 4 * LGap +
+    Pixels(LTokens.PaginationPageSizeGap) + LComboWidth) then
+    Dec(LAvailable, Pixels(LTokens.PaginationPageSizeGap) + LComboWidth);
+  Result := Min(LTokens.PaginationVisiblePageButtonCount, Max(1, FPageCount));
+  Result := Min(Result, Max(1, (LAvailable + LGap) div
+    Max(1, LButtonSize + LGap) - 4));
 end;
 
 function TDACPagination.PageButtonStart: Integer;
 var
   LHalf: Integer;
 begin
-  if FPageCount <= TDACComponentStyle.ResolveForSurface(Self, FThemeMode).
-    Tokens.Controls.PaginationVisiblePageButtonCount then
+  if FPageCount <= PageButtonCount then
     Exit(1);
 
-  LHalf := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).
-    Tokens.Controls.PaginationVisiblePageButtonCount div 2;
+  LHalf := PageButtonCount div 2;
   Result := FPageIndex - LHalf;
   Result := Max(1, Result);
-  Result := Min(Result, FPageCount - TDACComponentStyle.ResolveForSurface(
-    Self, FThemeMode).Tokens.Controls.PaginationVisiblePageButtonCount + 1);
+  Result := Min(Result, FPageCount - PageButtonCount + 1);
+end;
+
+function TDACPagination.PageSizeComboWidth: Integer;
+var
+  I: Integer;
+  LBitmap: TBitmap;
+  LTextWidth: Integer;
+  LTokens: TDACControlTokens;
+begin
+  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+  if (FMeasuredComboWidth > 0) and (FMeasuredPPI = Pixels(96)) then
+    Exit(FMeasuredComboWidth);
+  Result := Pixels(LTokens.PaginationComboWidth);
+  LBitmap := TBitmap.Create;
+  try
+    { A separate canvas also works before Parent/Handle exist in the designer. }
+    LBitmap.Canvas.Font.Name := TDACComponentStyle.FontFamily;
+    LBitmap.Canvas.Font.Height := -MulDiv(Round(LTokens.ComboBoxSmallTextSize),
+      Pixels(96), 72);
+    LTextWidth := LBitmap.Canvas.TextWidth(PageSizeDisplayText(FPageSize));
+    if FPageSizeItems <> nil then
+      for I := 0 to FPageSizeItems.Count - 1 do
+        LTextWidth := Max(LTextWidth, LBitmap.Canvas.TextWidth(FPageSizeItems[I]));
+    { These are the selector's actual native text/arrow reserves. Its field
+      chrome owns those metrics; do not let page shortcuts consume them. }
+    Result := Max(Result, LTextWidth + Round(LTokens.InputNativeHorizontalPadding +
+      LTokens.ComboBoxNativeRightReserve) + Pixels(LTokens.PaginationGap));
+    FMeasuredComboWidth := Result;
+    FMeasuredPPI := Pixels(96);
+  finally
+    LBitmap.Free;
+  end;
+end;
+
+function TDACPagination.Pixels(const AValue: Single): Integer;
+var
+  LPPI: Integer;
+begin
+  LPPI := FScalingPPI;
+  if LPPI <= 0 then
+    LPPI := GetParentCurrentDpi;
+  if LPPI <= 0 then
+    LPPI := Screen.PixelsPerInch;
+  if LPPI <= 0 then
+    LPPI := 96;
+  Result := MulDiv(Round(AValue), LPPI, 96);
 end;
 
 function TDACPagination.PageSizeDisplayText(const AValue: Integer): string;
@@ -333,6 +416,7 @@ end;
 
 procedure TDACPagination.PageSizeItemsChanged(Sender: TObject);
 begin
+  FMeasuredComboWidth := 0;
   if csDestroying in ComponentState then
     Exit;
 
@@ -350,6 +434,8 @@ procedure TDACPagination.Redraw;
 var
   I: Integer;
 begin
+  if FUpdatingLayout then
+    Exit;
   if not (not (csLoading in ComponentState) and not (csDestroying in ComponentState) and
     not (csDesigning in ComponentState) and (Parent <> nil) and HandleAllocated and
     Parent.HandleAllocated) then
@@ -395,11 +481,41 @@ begin
     not Parent.HandleAllocated then
     Exit;
 
-  if AUpdateCombo then
+  if AUpdateCombo or (FPageSizeCombo.Items.Count = 0) then
     UpdateComboItems;
   UpdateLayout;
   UpdateButtonState;
   UpdateChildZOrder;
+end;
+
+procedure TDACPagination.SetBounds(ALeft, ATop, AWidth, AHeight: Integer);
+var
+  LButtonSize: Integer;
+  LComboHeight: Integer;
+  LComboWidth: Integer;
+  LGap: Integer;
+  LMinimumWidth: Integer;
+  LMinimumHeight: Integer;
+  LTokens: TDACControlTokens;
+begin
+  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+  LButtonSize := Pixels(LTokens.PaginationButtonSize);
+  LGap := Pixels(LTokens.PaginationGap);
+  LMinimumWidth := 5 * LButtonSize + 5 * LGap;
+  LMinimumHeight := LButtonSize + LGap;
+  if FShowPageSize then
+  begin
+    LComboWidth := PageSizeComboWidth;
+    { TDACComboBox exposes a fixed tokenized chrome height. Center that visible
+      chrome itself, rather than a taller host with an empty bottom strip. }
+    LComboHeight := Round(LTokens.ComboBoxSmallChromeHeight);
+    AWidth := Max(AWidth, LComboWidth + LGap);
+    LMinimumHeight := Max(LButtonSize, LComboHeight) + LGap;
+    if AWidth < LMinimumWidth + Pixels(LTokens.PaginationPageSizeGap) + LComboWidth then
+      LMinimumHeight := LButtonSize + LComboHeight + 2 * LGap;
+  end;
+  inherited SetBounds(ALeft, ATop, Max(AWidth, LMinimumWidth),
+    Max(AHeight, LMinimumHeight));
 end;
 
 procedure TDACPagination.SetPageCount(const AValue: Integer);
@@ -443,6 +559,7 @@ begin
   end;
 
   FPageSize := LValue;
+  FMeasuredComboWidth := 0;
   FPageSizeText := PageSizeDisplayText(FPageSize);
   RefreshChildren(True);
   Redraw;
@@ -464,6 +581,7 @@ begin
 
   FPageSizeText := AValue;
   FPageSize := ExtractPageSize(AValue, FPageSize);
+  FMeasuredComboWidth := 0;
   RefreshChildren(True);
   Redraw;
 end;
@@ -499,6 +617,7 @@ procedure TDACPagination.ThemeChanged(Sender: TObject);
 var
   I: Integer;
 begin
+  FMeasuredComboWidth := 0;
   for I := Low(FButtons) to High(FButtons) do
     if FButtons[I] <> nil then
       FButtons[I].ThemeMode := FThemeMode;
@@ -599,25 +718,38 @@ var
   I: Integer;
   LTokens: TDACControlTokens;
   LButtonSize: Integer;
+  LComboHeight: Integer;
+  LComboWidth: Integer;
   LGap: Integer;
+  LInset: Integer;
   LLeft: Integer;
   LPage: Integer;
   LPageCount: Integer;
   LShowChildren: Boolean;
   LTop: Integer;
+  LWrapCombo: Boolean;
 begin
   if (csLoading in ComponentState) or (csDestroying in ComponentState) or
     (csDesigning in ComponentState) or (Parent = nil) or not HandleAllocated or
-    not Parent.HandleAllocated then
+    not Parent.HandleAllocated or FUpdatingLayout then
     Exit;
+  FUpdatingLayout := True;
   DisableAlign;
   try
+    SetBounds(Left, Top, Width, Height);
     UpdatePaintBoxBounds;
     LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
-    LButtonSize := Round(LTokens.PaginationButtonSize);
-    LGap := Round(LTokens.PaginationGap);
+    LButtonSize := Pixels(LTokens.PaginationButtonSize);
+    LGap := Pixels(LTokens.PaginationGap);
+    LInset := LGap div 2;
+    LComboWidth := PageSizeComboWidth;
+    LComboHeight := Round(LTokens.ComboBoxSmallChromeHeight);
+    LWrapCombo := FShowPageSize and (Width < 5 * LButtonSize + 5 * LGap +
+      Pixels(LTokens.PaginationPageSizeGap) + LComboWidth);
     LTop := Max(0, (Height - LButtonSize) div 2);
-    LLeft := 0;
+    if LWrapCombo then
+      LTop := LInset;
+    LLeft := LInset;
     LPageCount := PageButtonCount;
     LShowChildren := IsParentChainVisible or (csDesigning in ComponentState);
 
@@ -634,7 +766,7 @@ begin
 
       FButtons[I].SetBounds(LLeft, LTop, LButtonSize, LButtonSize);
       FButtons[I].ShowIcon := I < 2;
-      FButtons[I].IconSize := Round(LTokens.PaginationIconSize);
+      FButtons[I].IconSize := Pixels(LTokens.PaginationIconSize);
       FButtons[I].Kind := mbkSecondary;
 
       case I of
@@ -680,14 +812,17 @@ begin
         FPageSizeCombo.Parent := Self;
       FPageSizeCombo.Visible := LShowChildren and FShowPageSize;
       if FPageSizeCombo.Visible then
-        FPageSizeCombo.SetBounds(Max(LLeft + Round(LTokens.PaginationPageSizeGap),
-          Width - Round(LTokens.PaginationComboWidth)),
-          LTop - Round(LTokens.PaginationComboVerticalOffset),
-          Round(LTokens.PaginationComboWidth),
-          LButtonSize + Round(LTokens.PaginationComboHeightOffset));
+      begin
+        LTop := Max(LInset, (Height - LComboHeight) div 2);
+        if LWrapCombo then
+          LTop := Height - LInset - LComboHeight;
+        FPageSizeCombo.SetBounds(Width - LInset - LComboWidth,
+          LTop, LComboWidth, LComboHeight);
+      end;
     end;
   finally
     EnableAlign;
+    FUpdatingLayout := False;
   end;
 end;
 

@@ -1447,9 +1447,8 @@ object Form1: TForm1
             Width = 300
             Height = 112
             Constraints.MinWidth = 180
-            LabelText = 'Memo / Filled'
-            Lines.Strings = (
-              'Memo com selecao, clipboard e rolagem nativos.')
+            LabelText = 'Observa'#231#245'es'
+            Text = 'Texto com sele'#231#227'o e rolagem.'#13#10'Edite para experimentar.'
             TabOrder = 8
           end
           object demoMemoError: TDACMemo
@@ -1862,6 +1861,50 @@ object Form1: TForm1
             TabOrder = 7
           end
         end
+        object pnlQuickPeriod: TDACContainer
+          AlignWithMargins = True
+          Left = 16
+          Top = 524
+          Width = 1144
+          Height = 74
+          Margins.Left = 16
+          Margins.Top = 0
+          Margins.Right = 16
+          Margins.Bottom = 16
+          Align = alTop
+          Appearance = mcaTransparent
+          TabOrder = 2
+          object demoQuickPeriod: TDACQuickPeriodPicker
+            Left = 12
+            Top = 32
+            Width = 150
+            Height = 32
+            Caption = 'Per'#237'odo r'#225'pido'
+            StartDatePicker = demoPeriodStart
+            EndDatePicker = demoPeriodEnd
+            TabOrder = 0
+          end
+          object demoPeriodStart: TDACDateTimePicker
+            Left = 174
+            Top = 12
+            Width = 160
+            Height = 52
+            AllowNull = True
+            DateTime = 46327.000000000000000000
+            LabelText = 'Data inicial'
+            TabOrder = 1
+          end
+          object demoPeriodEnd: TDACDateTimePicker
+            Left = 346
+            Top = 12
+            Width = 160
+            Height = 52
+            AllowNull = True
+            DateTime = 46345.000000000000000000
+            LabelText = 'Data final'
+            TabOrder = 2
+          end
+        end
       end
     end
     object tsControls: TTabSheet
@@ -1891,8 +1934,10 @@ object Form1: TForm1
       object demoToggle: TDACToggleSwitch
         Left = 416
         Top = 56
-        Width = 72
+        Width = 150
         Height = 32
+        Caption = 'Ativo'
+        Checked = True
         TabOrder = 2
       end
       object demoSlider: TDACSlider
@@ -2142,9 +2187,9 @@ object Form1: TForm1
         Top = 56
         Width = 320
         Height = 180
-        MessageText = 'Modal declarativo demonstrando foco e fechamento com Escape.'
+        MessageText = 'Deseja confirmar esta opera'#231#227'o?'
         TabOrder = 1
-        TitleText = 'Confirmacao DAC'
+        TitleText = 'Confirma'#231#227'o DAC'
       end
       object btnTooltipTarget: TDACButton
         Left = 24
@@ -2298,6 +2343,43 @@ object Form1: TForm1
         Width = 760
         Height = 340
         TabOrder = 0
+      end
+    end
+    object tsDBGrid: TTabSheet
+      Caption = 'DBGrid'
+      object demoDBGrid: TDACDBGrid
+        Left = 0
+        Top = 0
+        Width = 1192
+        Height = 708
+        Align = alClient
+        TabOrder = 0
+        Columns = <
+          item
+            FieldName = 'ID'
+            Title.Caption = 'C'#243'digo'
+            Width = 82
+          end
+          item
+            FieldName = 'ITEM'
+            Title.Caption = 'Item'
+            Width = 210
+          end
+          item
+            FieldName = 'CATEGORIA'
+            Title.Caption = 'Categoria'
+            Width = 150
+          end
+          item
+            FieldName = 'QUANTIDADE'
+            Title.Caption = 'Quantidade'
+            Width = 110
+          end
+          item
+            FieldName = 'STATUS'
+            Title.Caption = 'Status'
+            Width = 135
+          end>
       end
     end
     object tsDBTreeView: TTabSheet

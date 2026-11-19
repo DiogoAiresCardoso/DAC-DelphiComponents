@@ -253,6 +253,8 @@ type
     surrounding DAC control remains the only visible chrome/popup owner. }
   TDACNativeComboBox = class(TComboBox)
   private
+    FClipApplied: Boolean;
+    FClipRect: TRect;
     FDropDownClipWidth: Integer;
     FEditablePaintDelegations: Cardinal;
     FInteractionLocked: Boolean;
@@ -294,6 +296,7 @@ end;
 
 procedure TDACNativeComboBox.ApplyClip;
 var
+  LClipRect, LEditRect, LWindowRect: TRect;
   LClipWidth: Integer;
   LInset: Integer;
   LRegion: HRGN;
@@ -302,9 +305,27 @@ begin
     Exit;
   LClipWidth := Max(1, Width - FDropDownClipWidth);
   LInset := Min(Max(0, FVerticalClipInset), Max(0, (Height - 1) div 2));
-  LRegion := CreateRectRgn(0, LInset, LClipWidth, Height - LInset);
+  LClipRect := Rect(0, LInset, LClipWidth, Height - LInset);
+  // Keep the real edit client visible. The native combo's own border and
+  // button must stay outside the clip because the surrounding DAC paints them.
+  if (Style = csDropDown) and (EditHandle <> 0) and
+    Winapi.Windows.GetClientRect(EditHandle, LEditRect) and
+    GetWindowRect(Handle, LWindowRect) then
+  begin
+    MapWindowPoints(EditHandle, 0, LEditRect, 2);
+    OffsetRect(LEditRect, -LWindowRect.Left, -LWindowRect.Top);
+    IntersectRect(LClipRect, LClipRect, LEditRect);
+  end;
+  if FClipApplied and (FClipRect = LClipRect) then
+    Exit;
+  LRegion := CreateRectRgnIndirect(LClipRect);
   if SetWindowRgn(Handle, LRegion, True) = 0 then
-    DeleteObject(LRegion);
+    DeleteObject(LRegion)
+  else
+  begin
+    FClipRect := LClipRect;
+    FClipApplied := True;
+  end;
 end;
 
 constructor TDACNativeComboBox.Create(AOwner: TComponent);
@@ -322,6 +343,7 @@ end;
 
 procedure TDACNativeComboBox.CreateWnd;
 begin
+  FClipApplied := False;
   inherited;
   SetWindowTheme(Handle, '', '');
   SetWindowLong(Handle, GWL_STYLE,
@@ -438,9 +460,9 @@ begin
     serialized, but becomes the permanent text/accessibility surface at
     runtime. }
   FCombo.Style := csDropDownList;
-  { seClient is required for VCL 10.2 to dispatch WM_PAINT to the localized
-    suite style hook. Border and font remain outside the style engine. }
-  FCombo.StyleElements := [seClient];
+  { The wrapper owns the chrome; the native editor uses the DAC colors
+    assigned to the combo instead of the active VCL style palette. }
+  FCombo.StyleElements := [];
   FCombo.ParentFont := False;
   FCombo.Visible := False;
   FCombo.TabStop := False;
@@ -1673,6 +1695,7 @@ begin
     Pixels(Round(LTokens.InputNativeVerticalOffset));
   FCombo.Top := Min(ChromeTop + Max(0, LInputHeight - FCombo.Height),
     FCombo.Top);
+  TDACNativeComboBox(FCombo).ApplyClip;
   UpdateNativeLabel;
 end;
 

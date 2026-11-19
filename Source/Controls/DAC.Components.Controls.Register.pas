@@ -28,6 +28,7 @@ uses
   DAC.Components.Controls.Memo,
   DAC.Components.Controls.Pagination,
   DAC.Components.Controls.Progress,
+  DAC.Components.Controls.QuickPeriodPicker,
   DAC.Components.Controls.RadioButton,
   DAC.Components.Controls.ReportViewer,
   DAC.Components.Controls.ScrollContainer,
@@ -52,6 +53,7 @@ begin
   RegisterClass(TDACContainer);
   RegisterClass(TDACChart);
   RegisterClass(TDACDateTimePicker);
+  RegisterClass(TDACQuickPeriodPicker);
   RegisterClass(TDACTreeView);
   RegisterClass(TDACDBTreeView);
   RegisterClass(TDACDBGrid);

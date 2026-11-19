@@ -3,7 +3,9 @@ unit Demo.Principal;
 interface
 
 uses
+  Data.DB,
   Data.FmtBcd,
+  Datasnap.DBClient,
   System.Classes,
   System.Math,
   System.SysUtils,
@@ -26,6 +28,7 @@ uses
   DAC.Components.Controls.ComboBox,
   DAC.Components.Controls.Container,
   DAC.Components.Controls.DateTimePicker,
+  DAC.Components.Controls.DBGrid,
   DAC.Components.Controls.Edit,
   DAC.Components.Controls.Feedback,
   DAC.Components.Controls.GridContainer,
@@ -34,6 +37,7 @@ uses
   DAC.Components.Controls.NumericEdit,
   DAC.Components.Controls.Pagination,
   DAC.Components.Controls.Progress,
+  DAC.Components.Controls.QuickPeriodPicker,
   DAC.Components.Controls.Register,
   DAC.Components.Controls.ReportViewer,
   DAC.Components.Controls.ScrollContainer,
@@ -62,6 +66,9 @@ type
     tsInputs: TTabSheet;
     demoNumericExactBcd: TDACNumericEdit;
     tsSelectors: TTabSheet;
+    demoPeriodStart: TDACDateTimePicker;
+    demoPeriodEnd: TDACDateTimePicker;
+    demoQuickPeriod: TDACQuickPeriodPicker;
     tsControls: TTabSheet;
     tsTabs: TTabSheet;
     tsCards: TTabSheet;
@@ -73,6 +80,8 @@ type
     tsLoading: TTabSheet;
     tsCharts: TTabSheet;
     tsReport: TTabSheet;
+    tsDBGrid: TTabSheet;
+    demoDBGrid: TDACDBGrid;
     tsDBTreeView: TTabSheet;
     tsTreeView: TTabSheet;
     demoStatusTimeline: TDACStatusTimelineChart;
@@ -150,6 +159,7 @@ type
     procedure ApplyDemoLayout;
     function CanApplyRuntimeLayout: Boolean;
     procedure BuildDBTreeDemo;
+    procedure BuildDBGridDemo;
     procedure BuildBackdropDemo;
     procedure BuildTreeDemo;
     procedure BuildDemoNavigation;
@@ -480,6 +490,33 @@ begin
   FDBTreeDemo.Parent := tsDBTreeView;
   FDBTreeDemo.Align := alClient;
   FDBTreeDemo.Visible := True;
+end;
+
+procedure TForm1.BuildDBGridDemo;
+var
+  LData: TClientDataSet;
+  LSource: TDataSource;
+begin
+  if (csDesigning in ComponentState) or (demoDBGrid = nil) or
+    (demoDBGrid.DataSource <> nil) then
+    Exit;
+
+  LData := TClientDataSet.Create(Self);
+  LData.FieldDefs.Add('ID', ftInteger);
+  LData.FieldDefs.Add('ITEM', ftString, 40);
+  LData.FieldDefs.Add('CATEGORIA', ftString, 24);
+  LData.FieldDefs.Add('QUANTIDADE', ftInteger);
+  LData.FieldDefs.Add('STATUS', ftString, 16);
+  LData.CreateDataSet;
+  LData.AppendRecord([1001, 'Semente de soja', 'Sementes', 80, 'Disponivel']);
+  LData.AppendRecord([1002, 'Adubo NPK', 'Fertilizantes', 34, 'Disponivel']);
+  LData.AppendRecord([1003, 'Calcario', 'Corretivos', 12, 'Em reposicao']);
+  LData.AppendRecord([1004, 'Semente de milho', 'Sementes', 48, 'Disponivel']);
+  LData.AppendRecord([1005, 'Ureia', 'Fertilizantes', 0, 'Esgotado']);
+  LData.First;
+  LSource := TDataSource.Create(Self);
+  LSource.DataSet := LData;
+  demoDBGrid.DataSource := LSource;
 end;
 
 procedure TForm1.BuildBackdropDemo;
@@ -1512,6 +1549,7 @@ begin
   inherited;
   demoNumericExactBcd.SetValueBcd(StrToBcd('1234567890123.12345', TFormatSettings.Invariant));
   BuildDashboard;
+  BuildDBGridDemo;
   BuildDBTreeDemo;
   BuildTreeDemo;
   BuildBackdropDemo;

@@ -195,6 +195,8 @@ type
     function NativeLineHeight: Integer;
     function ResolveLinesPerDetent: Integer;
     function ShouldOwnWheel(const APoint: TPoint): Boolean;
+  protected
+    procedure CreateWnd; override;
   public
     procedure MouseWheelHandler(var AMessage: TMessage); override;
   end;
@@ -215,6 +217,14 @@ begin
   GWheelScrollLinesQuery := AQuery;
 end;
 {$ENDIF}
+
+procedure TDACNativeMemo.CreateWnd;
+begin
+  inherited;
+  // The native child can be created after its host, for example on the first
+  // visit to a tab. Copy the streamed text once the child can display it.
+  TDACMemo(Owner).ApplyTextToMemo;
+end;
 
 function TDACNativeMemo.CanScrollInDirection(
   const AWheelDelta: SmallInt): Boolean;

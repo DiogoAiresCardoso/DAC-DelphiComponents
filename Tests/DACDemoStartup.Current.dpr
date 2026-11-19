@@ -20,6 +20,7 @@ uses
   DAC.Components.Controls.ComboBox,
   DAC.Components.Controls.DateTimePicker,
   DAC.Components.Controls.Edit,
+  DAC.Components.Controls.Memo,
   DAC.Components.Controls.NumericEdit,
   DAC.Components.DesignSystem.IconAssets,
   DAC.Components.DesignSystem.ComponentStyle,
@@ -124,6 +125,67 @@ begin
   end;
 end;
 
+procedure VerifyEditableCombo(const ACombo: TDACComboBox);
+var
+  LNative: TComboBox;
+  LInfo: TComboBoxInfo;
+  LEditor, LWindow, LClip: TRect;
+  LRegion: HRGN;
+  LDC: HDC;
+  LMode: TDACThemeMode;
+  LText: string;
+begin
+  LNative := ACombo.ComboControl;
+  Require((ACombo.Style = csDropDown) and LNative.Showing,
+    'Galeria perdeu o combo editavel.');
+  FillChar(LInfo, SizeOf(LInfo), 0);
+  LInfo.cbSize := SizeOf(LInfo);
+  Require(GetComboBoxInfo(LNative.Handle, LInfo) and
+    GetClientRect(LInfo.hwndItem, LEditor) and GetWindowRect(LNative.Handle, LWindow),
+    'Combo editavel perdeu o editor nativo.');
+  MapWindowPoints(LInfo.hwndItem, 0, LEditor, 2);
+  OffsetRect(LEditor, -LWindow.Left, -LWindow.Top);
+  LRegion := CreateRectRgn(0, 0, 0, 0);
+  try
+    Require((GetWindowRgn(LNative.Handle, LRegion) = SIMPLEREGION) and
+      (GetRgnBox(LRegion, LClip) = SIMPLEREGION) and
+      (LClip.Left >= LEditor.Left) and (LClip.Right <= LEditor.Right) and
+      (LClip.Top = LEditor.Top) and (LClip.Bottom = LEditor.Bottom),
+      'O recorte do combo deixou a moldura nativa visivel.');
+  finally
+    DeleteObject(LRegion);
+  end;
+
+  LDC := CreateCompatibleDC(0);
+  try
+    for LMode in [dtmDark, dtmLight] do
+    begin
+      TDACThemeManager.SetApplicationMode(LMode);
+      Application.ProcessMessages;
+      Require(SendMessage(LNative.Handle, WM_CTLCOLOREDIT, LDC, LInfo.hwndItem) <> 0,
+        'O editor do combo nao recebeu pincel para o tema DAC.');
+      Require((GetBkColor(LDC) = COLORREF(ColorToRGB(LNative.Color))) and
+        (GetTextColor(LDC) = COLORREF(ColorToRGB(LNative.Font.Color))),
+        'O estilo VCL substituiu as cores do editor DAC.');
+    end;
+  finally
+    DeleteDC(LDC);
+    TDACThemeManager.SetApplicationMode(dtmDark);
+  end;
+
+  ACombo.SetFocus;
+  LText := 'Edicao livre';
+  SendMessage(LInfo.hwndItem, EM_SETSEL, 0, -1);
+  SendMessage(LInfo.hwndItem, EM_REPLACESEL, 1, LPARAM(PChar(LText)));
+  Require(LNative.Focused and (ACombo.Text = LText) and (ACombo.ItemIndex = -1),
+    'O recorte impediu o foco ou a digitacao no combo.');
+  ACombo.OpenDropDown;
+  Require(ACombo.PopupVisible, 'Combo editavel perdeu o popup DAC.');
+  ACombo.SimulateDropDownClick(1);
+  Require((ACombo.ItemIndex = 1) and (ACombo.Text = ACombo.Items[1]) and
+    not ACombo.PopupVisible, 'Combo editavel nao confirmou o item do popup.');
+end;
+
 procedure VerifyInputExamples;
 var
   I: Integer;
@@ -142,6 +204,8 @@ var
 begin
   Form1.GalleryTabs.ActivePage := Form1.tsInputs;
   Application.ProcessMessages;
+  Require(Pos('Texto com', (Form1.FindComponent('demoMemoFilled') as TDACMemo)
+    .MemoControl.Text) = 1, 'O texto demonstrativo nao chegou ao memo nativo.');
   LEditGrid := Form1.FindComponent('gcInputEditKinds') as TControl;
   LNumberGrid := Form1.FindComponent('gcInputNumericKinds') as TControl;
   LStatesGrid := Form1.FindComponent('gcInputStates') as TControl;
@@ -237,8 +301,16 @@ begin
 
   Form1.GalleryTabs.ActivePage := Form1.tsSelectors;
   Application.ProcessMessages;
-  Require((Form1.FindComponent('demoComboEditable') as TDACComboBox).Style =
-    csDropDown, 'Galeria perdeu o combo editavel.');
+  VerifyEditableCombo(Form1.FindComponent('demoComboEditable') as TDACComboBox);
+  Require((Form1.demoQuickPeriod.StartDatePicker = Form1.demoPeriodStart) and
+    (Form1.demoQuickPeriod.EndDatePicker = Form1.demoPeriodEnd) and
+    (Form1.demoPeriodStart.DateTime = EncodeDate(2026, 11, 1)) and
+    (Form1.demoPeriodEnd.DateTime = EncodeDate(2026, 11, 19)),
+    'A galeria perdeu os campos vinculados ou o periodo de exemplo.');
+  Form1.demoQuickPeriod.SelectMonth(2028, 2);
+  Require((Form1.demoPeriodStart.DateTime = EncodeDate(2028, 2, 1)) and
+    (Form1.demoPeriodEnd.DateTime = EncodeDate(2028, 2, 29)),
+    'O atalho da galeria nao aplicou fevereiro bissexto.');
   Require((Form1.FindComponent('demoTime') as TDACDateTimePicker).PickerKind =
     dtkTime, 'Galeria perdeu o seletor de hora.');
 end;
@@ -266,6 +338,14 @@ begin
       Require(Form1.btnIconDatabase.Width >= Form1.btnIconDatabase.MinimumContentWidth,
         'Exemplo com icone nao recebeu a largura minima de conteudo.');
       VerifyInputExamples;
+      Form1.GalleryTabs.ActivePage := Form1.tsDBGrid;
+      Application.ProcessMessages;
+      Require(Form1.demoDBGrid.Showing and
+        (Form1.demoDBGrid.DataSource <> nil) and
+        Form1.demoDBGrid.DataSource.DataSet.Active and
+        (Form1.demoDBGrid.DataSource.DataSet.RecordCount = 5) and
+        (Form1.demoDBGrid.Columns.Count = 5),
+        'A galeria perdeu a DBGrid ou os dados locais de exemplo.');
       Require(Form1.tsDBTreeView <> nil, 'Official DBTreeView gallery page missing.');
       Require(Form1.DBTreeDemo <> nil, 'Official gallery did not create the data-aware example.');
       Require(Form1.DBTreeDemo.Parent = Form1.tsDBTreeView, 'Tree example is outside official gallery.');

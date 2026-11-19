@@ -146,6 +146,8 @@ contains
   DAC.Components.Controls.ButtonEdit in '..\Source\Controls\DAC.Components.Controls.ButtonEdit.pas',
   DAC.Components.Controls.DateTimePickerPopup in '..\Source\Controls\DAC.Components.Controls.DateTimePickerPopup.pas',
   DAC.Components.Controls.DateTimePicker in '..\Source\Controls\DAC.Components.Controls.DateTimePicker.pas',
+  DAC.Components.Controls.QuickPeriodPickerPopup in '..\Source\Controls\DAC.Components.Controls.QuickPeriodPickerPopup.pas',
+  DAC.Components.Controls.QuickPeriodPicker in '..\Source\Controls\DAC.Components.Controls.QuickPeriodPicker.pas',
   DAC.Components.Controls.ComboBox in '..\Source\Controls\DAC.Components.Controls.ComboBox.pas',
   DAC.Components.Controls.Memo in '..\Source\Controls\DAC.Components.Controls.Memo.pas',
   DAC.Components.Controls.CheckBox in '..\Source\Controls\DAC.Components.Controls.CheckBox.pas',

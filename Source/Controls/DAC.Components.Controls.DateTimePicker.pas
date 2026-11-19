@@ -52,7 +52,6 @@ type
     FPopupActive: Boolean;
     FTimeStepMinutes: Integer;
     function BuildEditMask: string;
-    function CanModifyValue: Boolean;
     function CommitEditorValue: Boolean;
     procedure ActionClick(Sender: TObject);
     procedure ActionEnter(Sender: TObject);
@@ -122,6 +121,7 @@ type
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    function CanModifyValue: Boolean;
     function PopupDisplayMonth: TDateTime;
     function PopupSelectedDateTime: TDateTime;
     function PopupVisible: Boolean;
@@ -160,6 +160,10 @@ type
   end;
 
 function DACNativeDateTimePickerClass: TWinControlClass;
+procedure DACWithDatePickerPopupFocus(const AStart, AEnd: TDACDateTimePicker;
+  const AAction: TProc);
+procedure DACAssignDatePickerPair(const AStart, AEnd: TDACDateTimePicker;
+  const AStartDate, AEndDate: TDateTime);
 {$IFDEF DAC_TESTING}
 procedure DACNativeDateTimePickerCapturePipeline(
   const AControl: TWinControl; const APreRemap, APostRemap,
@@ -180,6 +184,99 @@ uses
   System.Math,
   Winapi.Windows,
   DAC.Components.DesignSystem.ComponentStyle;
+
+type
+  TDACDatePickerEditState = record
+    Value: TDateTime;
+    IsNull: Boolean;
+    Mask: string;
+    NativeMask: string;
+    Text: string;
+    SelStart: Integer;
+    SelLength: Integer;
+  end;
+
+threadvar
+  DACPopupFocusStart: TDACDateTimePicker;
+  DACPopupFocusEnd: TDACDateTimePicker;
+
+procedure DACWithDatePickerPopupFocus(const AStart, AEnd: TDACDateTimePicker;
+  const AAction: TProc);
+var
+  LPreviousStart, LPreviousEnd: TDACDateTimePicker;
+begin
+  LPreviousStart := DACPopupFocusStart;
+  LPreviousEnd := DACPopupFocusEnd;
+  DACPopupFocusStart := AStart;
+  DACPopupFocusEnd := AEnd;
+  try
+    AAction();
+  finally
+    DACPopupFocusStart := LPreviousStart;
+    DACPopupFocusEnd := LPreviousEnd;
+  end;
+end;
+
+procedure DACAssignDatePickerPair(const AStart, AEnd: TDACDateTimePicker;
+  const AStartDate, AEndDate: TDateTime);
+var
+  LStartState, LEndState: TDACDatePickerEditState;
+
+  function Capture(const APicker: TDACDateTimePicker): TDACDatePickerEditState;
+  begin
+    Result.Value := APicker.FDateTime;
+    Result.IsNull := APicker.FIsNull;
+    Result.Mask := APicker.EditMask;
+    Result.NativeMask := APicker.EditControl.EditMask;
+    Result.Text := APicker.EditControl.EditText;
+    Result.SelStart := -1;
+    Result.SelLength := 0;
+    if APicker.EditControl.HandleAllocated then
+    begin
+      Result.SelStart := APicker.EditControl.SelStart;
+      Result.SelLength := APicker.EditControl.SelLength;
+    end;
+  end;
+
+  procedure Restore(const APicker: TDACDateTimePicker;
+    const AState: TDACDatePickerEditState);
+  var
+    LWasUpdating: Boolean;
+  begin
+    LWasUpdating := APicker.FInternalTextUpdate;
+    APicker.FInternalTextUpdate := True;
+    try
+      APicker.FDateTime := AState.Value;
+      APicker.FIsNull := AState.IsNull;
+      APicker.EditMask := AState.Mask;
+      APicker.EditControl.EditMask := AState.NativeMask;
+      APicker.EditControl.EditText := AState.Text;
+      if AState.SelStart >= 0 then
+      begin
+        APicker.EditControl.SelStart := AState.SelStart;
+        APicker.EditControl.SelLength := AState.SelLength;
+      end;
+    finally
+      APicker.FInternalTextUpdate := LWasUpdating;
+    end;
+    APicker.Redraw;
+  end;
+
+begin
+  LStartState := Capture(AStart);
+  LEndState := Capture(AEnd);
+  try
+    AStart.DateTime := AStartDate;
+    AEnd.DateTime := AEndDate;
+  except
+    try
+      Restore(AStart, LStartState);
+    finally
+      Restore(AEnd, LEndState);
+    end;
+    raise;
+  end;
+end;
 
 function DACNativeDateTimePickerClass: TWinControlClass;
 begin
@@ -407,7 +504,8 @@ end;
 
 function TDACDateTimePicker.CanValidateEditorExit: Boolean;
 begin
-  Result := not FPopupActive and inherited CanValidateEditorExit;
+  Result := not FPopupActive and (Self <> DACPopupFocusStart) and
+    (Self <> DACPopupFocusEnd) and inherited CanValidateEditorExit;
 end;
 
 function TDACDateTimePicker.IntrinsicValidator: TDACFieldIntrinsicValidator;

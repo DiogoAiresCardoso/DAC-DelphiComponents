@@ -10,6 +10,7 @@ Use este guia para configurar os campos VCL da suíte DAC em um formulário Delp
 | `TDACButtonEdit` | Texto ou código com botão de ação, por exemplo para abrir uma pesquisa. Herda a configuração de `TDACEdit`. | `DAC.Components.Controls.ButtonEdit` |
 | `TDACNumericEdit` | Inteiro, decimal, moeda ou peso. Expõe `Value` e um bloco de texto opcional à esquerda ou à direita. | `DAC.Components.Controls.NumericEdit` |
 | `TDACDateTimePicker` | Campo mascarado com seletor de data ou hora. Expõe `DateTime` e `IsNull`. | `DAC.Components.Controls.DateTimePicker` |
+| `TDACQuickPeriodPicker` | Botão para preencher dois campos de data com um mês ou ano civil completo. | `DAC.Components.Controls.QuickPeriodPicker` |
 | `TDACMemo` | Texto de várias linhas com `Text`, `Lines`, `WordWrap` e `ScrollBars`. | `DAC.Components.Controls.Memo` |
 | `TDACComboBox` | Seleção em lista ou entrada editável. Expõe `Items` para os textos e `Values` para os códigos. | `DAC.Components.Controls.ComboBox` |
 
@@ -144,6 +145,10 @@ end;
 ### Leitura segura de data e hora
 
 O picker valida a entrada por padrão. Um texto preenchido e inválido retém o foco. Limpar o campo permite navegar. Ao salvar, `Validate` só aceita vazio quando `AllowNull = True` e a regra da aplicação aceita. `TryGetEditedDateTime` retorna `False` para vazio, máscara incompleta ou valor inválido, enquanto `DateTime` pode manter o último valor confirmado. Ao confirmar pelo texto, o modo data conserva a hora anterior e o modo hora conserva a data anterior.
+
+Para oferecer períodos prontos, coloque um `TDACQuickPeriodPicker` na mesma linha e associe dois `TDACDateTimePicker` distintos em modo `dtkDate` a `StartDatePicker` e `EndDatePicker`. Clicar no ano em exibição abre uma grade de anos. As setas do cabeçalho percorrem grupos de até 12 anos. Ao escolher um ano, a grade volta aos meses e aguarda a escolha do mês ou da ação **Usar ano inteiro**. Use `SelectMonth` ou `SelectYear` para aplicar o intervalo por código.
+
+`OnPeriodSelected` recebe a escolha e os limites inclusivos à meia-noite depois que os dois campos já foram atualizados. O evento segue o contrato de atribuição de `DateTime`, que mantém silencioso o `OnChange` de cada campo. A tela pode validar o par e consultar os dados no momento apropriado. A seção **Seletores** da galeria demonstra a configuração.
 
 Para um lançamento com data obrigatória, configure `AllowNull = False` e use o valor devolvido pela leitura segura ao gravar. Para um campo opcional, trate o vazio aceito por `Validate` como ausência de valor.
 

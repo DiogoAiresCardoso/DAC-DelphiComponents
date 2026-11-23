@@ -81,8 +81,5 @@ __recovery/
 # Boss dependency manager vendor folder https://github.com/HashLoad/boss
 modules/
 
-# TDACDBTreeView build and validation artifacts
-/Build/DBTree*/
-
-# TreeView generated builds and diagnostics
-/Build/TreeView*/
+# Local build outputs and validation artifacts
+/Build/

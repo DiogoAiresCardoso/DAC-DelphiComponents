@@ -22,6 +22,7 @@ uses
   DAC.Components.Controls.Edit,
   DAC.Components.Controls.Memo,
   DAC.Components.Controls.NumericEdit,
+  DAC.Components.Controls.RadioButton,
   DAC.Components.DesignSystem.IconAssets,
   DAC.Components.DesignSystem.ComponentStyle,
   DAC.Components.DesignSystem.ColorTokens,
@@ -186,6 +187,81 @@ begin
     not ACombo.PopupVisible, 'Combo editavel nao confirmou o item do popup.');
 end;
 
+procedure VerifyRadioFocusBounds;
+var
+  LForm: TForm;
+  LRadio: TDACRadioButton;
+  LMode: TDACThemeMode;
+  LPPI: Integer;
+
+  procedure CheckBounds(AWidth, AHeight: Integer);
+  var
+    X, Y: Integer;
+    LBitmap: TBitmap;
+    LDC: HDC;
+    LBackground, LPixel: COLORREF;
+    LHasInk: Boolean;
+  begin
+    LRadio.SetBounds(12, 12, MulDiv(AWidth, LPPI, 96), MulDiv(AHeight, LPPI, 96));
+    LRadio.SetFocus;
+    Require(LRadio.Focused, 'Radio button did not receive focus.');
+    LBitmap := TBitmap.Create;
+    try
+      LBitmap.SetSize(LRadio.Width, LRadio.Height);
+      LBitmap.Canvas.Brush.Color := clFuchsia;
+      LBitmap.Canvas.FillRect(Rect(0, 0, LBitmap.Width, LBitmap.Height));
+      LDC := LBitmap.Canvas.Handle;
+      LRadio.PaintTo(LDC, 0, 0);
+      LBackground := GetPixel(LDC, LRadio.Width - 1, 0);
+      Require((LBackground <> CLR_INVALID) and
+        (LBackground <> COLORREF(ColorToRGB(clFuchsia))), 'Radio button background was not painted.');
+      LHasInk := False;
+      for Y := 0 to LRadio.Height - 1 do
+        for X := 0 to LRadio.Width - 1 do
+        begin
+          LPixel := GetPixel(LDC, X, Y);
+          if (X = 0) or (Y = 0) or (X = LRadio.Width - 1) or
+            (Y = LRadio.Height - 1) then
+          begin
+            if LPixel <> LBackground then
+              raise Exception.CreateFmt('Radio button drawing touches the edge (%d x %d, %d DPI).',
+                [LRadio.Width, LRadio.Height, LPPI]);
+          end
+          else
+            LHasInk := LHasInk or (LPixel <> LBackground);
+        end;
+      Require(LHasInk, 'Focused radio button drew no indicator.');
+    finally
+      LBitmap.Free;
+    end;
+  end;
+
+begin
+  LForm := TForm.CreateNew(nil);
+  try
+    LForm.ClientWidth := 400;
+    LForm.ClientHeight := 150;
+    LRadio := TDACRadioButton.Create(LForm);
+    LRadio.Parent := LForm;
+    LRadio.Caption := '';
+    LRadio.Checked := True;
+    LForm.Show;
+    for LMode in [dtmLight, dtmDark] do
+    begin
+      LRadio.ThemeMode := LMode;
+      for LPPI in [96, 144] do
+      begin
+        LForm.ScaleForPPI(LPPI);
+        CheckBounds(25, 40);
+        CheckBounds(200, 18);
+        CheckBounds(12, 30);
+      end;
+    end;
+  finally
+    LForm.Free;
+  end;
+end;
+
 procedure VerifyInputExamples;
 var
   I: Integer;
@@ -338,6 +414,7 @@ begin
       Require(Form1.btnIconDatabase.Width >= Form1.btnIconDatabase.MinimumContentWidth,
         'Exemplo com icone nao recebeu a largura minima de conteudo.');
       VerifyInputExamples;
+      VerifyRadioFocusBounds;
       Form1.GalleryTabs.ActivePage := Form1.tsDBGrid;
       Application.ProcessMessages;
       Require(Form1.demoDBGrid.Showing and

@@ -7,9 +7,11 @@ uses
   Data.FmtBcd,
   System.Classes,
   System.SysUtils,
+  System.UITypes,
   Winapi.Windows,
   Vcl.Controls,
   Vcl.Forms,
+  Vcl.Graphics,
   DAC.Components.Controls.ButtonEdit,
   DAC.Components.Controls.CheckBox,
   DAC.Components.Controls.ComboBox,
@@ -248,6 +250,62 @@ begin
   end;
 end;
 
+procedure RunContainerHeaderStreaming;
+var
+  LContainer, LLoaded: TDACContainer;
+  LForm, LLoadedForm: TForm;
+  LStream: TMemoryStream;
+  LDefaultContentTop, LDefaultFontSize: Integer;
+begin
+  System.Classes.RegisterClass(TDACContainer);
+  LForm := TForm.CreateNew(nil);
+  LLoadedForm := TForm.CreateNew(nil);
+  LStream := TMemoryStream.Create;
+  try
+    LContainer := TDACContainer.Create(LForm);
+    Require(not LContainer.ShowHeaderBackground,
+      'TDACContainer deve iniciar com o fundo do cabecalho desativado.');
+    LContainer.Name := 'LegacyContainer';
+    LContainer.Parent := LForm;
+
+    LContainer := TDACContainer.Create(LForm);
+    LContainer.Name := 'FilledHeaderContainer';
+    LContainer.Title := 'Contas da transferencia';
+    LContainer.ShowHeaderBackground := True;
+    LDefaultContentTop := LContainer.ContentRect.Top;
+    LDefaultFontSize := LContainer.HeaderFont.Size;
+    LContainer.HeaderFont.Color := clMaroon;
+    LContainer.HeaderFont.Size := 32;
+    LContainer.HeaderFont.Style := [fsBold, fsItalic];
+    Require(LContainer.ContentRect.Top > LDefaultContentTop,
+      'Fonte maior deve aumentar a area reservada ao cabecalho.');
+    Require(not LContainer.HandleAllocated,
+      'Configurar o fundo do cabecalho sem Parent criou HWND.');
+    LContainer.Parent := LForm;
+
+    LStream.WriteComponent(LForm);
+    LStream.Position := 0;
+    LStream.ReadComponent(LLoadedForm);
+    LLoaded := LLoadedForm.FindComponent('LegacyContainer') as TDACContainer;
+    Require(not LLoaded.ShowHeaderBackground,
+      'DFM sem a propriedade deve manter o cabecalho anterior.');
+    LLoaded := LLoadedForm.FindComponent('FilledHeaderContainer') as TDACContainer;
+    Require(LLoaded.ShowHeaderBackground and not LLoaded.HandleAllocated,
+      'Carregar o fundo do cabecalho deve preservar a propriedade sem criar HWND.');
+    Require((LLoaded.HeaderFont.Color = clMaroon) and
+      (LLoaded.HeaderFont.Size = 32) and (LLoaded.HeaderFont.Style = [fsBold, fsItalic]) and
+      (LLoaded.ContentRect.Top = LContainer.ContentRect.Top),
+      'DFM deve preservar a fonte e a altura calculada do cabecalho.');
+    LLoaded.HeaderFont.Size := LDefaultFontSize;
+    Require(LLoaded.ContentRect.Top = LDefaultContentTop,
+      'Reduzir a fonte deve devolver o espaco excedente ao conteudo.');
+  finally
+    LStream.Free;
+    LLoadedForm.Free;
+    LForm.Free;
+  end;
+end;
+
 procedure RunDateTimeDesignerInsertion;
 var
   LDate: TDACDateTimePicker;
@@ -319,6 +377,8 @@ begin
     RunNumericSuffixDesignerInsertion;
     RunNumericBcdStreaming;
     RunComboValuesStreaming;
+    RunContainerHeaderStreaming;
+    Writeln('TDACContainer header streaming: PASS');
     RunDateTimeDesignerInsertion;
     Writeln('TDACDateTimePicker designer insertion: PASS');
     RunLifecycle;

@@ -316,7 +316,7 @@ end;
 procedure TDACSelector.PaintBoxDraw(Sender: TObject; const ACanvas: ISkCanvas;
   const ADest: TRectF; const AOpacity: Single);
 const
-  CheckFocusOutset = 2;
+  FocusOutset = 2;
 var
   LBoxPadding: Single;
   LBoxRect: TRectF;
@@ -325,6 +325,7 @@ var
   LIconRect: TRectF;
   LIconStyle: TDACIconStyle;
   LKnobCenter: TPointF;
+  LRadioRadius: Single;
   LScale: Single;
   LSurface: TAlphaColor;
   LTextColor: TAlphaColor;
@@ -386,31 +387,31 @@ begin
       end;
     mskRadioButton:
       begin
-        LKnobCenter := TPointF.Create(Pixels(Round(LTokens.SelectorRadioCenter)), ADest.Height / 2);
-        DrawCircle(ACanvas, LKnobCenter, Pixels(Round(LTokens.SelectorRadioRadius)),
-          LChrome.BorderColor, True, LChrome.BorderWidth,
-          LChrome.BorderAlpha);
-        if FChecked then
-        begin
-          DrawCircle(ACanvas, LKnobCenter, Pixels(Round(LTokens.SelectorRadioDotRadius)),
-            LTokens.Success, False, LTokens.SelectorStrokeWidth,
-            LTokens.AlphaOpaque);
-        end;
         LTextLeft := Pixels(Round(LTokens.SelectorTextOffset));
-        if Focused then
+        LBoxPadding := FocusOutset + Ceil(Max(LTokens.InputBorderWidth,
+          LTokens.InputFocusBorderWidth) / 2 + LTokens.InputBorderInset);
+        LRadioRadius := Min(Pixels(Round(LTokens.SelectorRadioRadius)),
+          Min(ADest.Width, ADest.Height) / 2 - LBoxPadding);
+        if LRadioRadius > 0 then
         begin
-          LFocusRect := TRectF.Create(LKnobCenter.X - Pixels(Round(LTokens.SelectorRadioRadius)) - 2,
-            LKnobCenter.Y - Pixels(Round(LTokens.SelectorRadioRadius)) - 2,
-            LKnobCenter.X + Pixels(Round(LTokens.SelectorRadioRadius)) + 2,
-            LKnobCenter.Y + Pixels(Round(LTokens.SelectorRadioRadius)) + 2);
-          FRenderer.StrokeRoundRect(ACanvas, LFocusRect, LChrome.BorderColor,
-            (LFocusRect.Width / 2), LChrome.BorderWidth,
-            LChrome.BorderAlpha);
+          LKnobCenter := TPointF.Create(Min(
+            Max(Pixels(Round(LTokens.SelectorRadioCenter)), LBoxPadding + LRadioRadius),
+            ADest.Width - LBoxPadding - LRadioRadius), ADest.Height / 2);
+          DrawCircle(ACanvas, LKnobCenter, LRadioRadius, LChrome.BorderColor,
+            True, LChrome.BorderWidth, LChrome.BorderAlpha);
+          if FChecked then
+            DrawCircle(ACanvas, LKnobCenter,
+              Min(Pixels(Round(LTokens.SelectorRadioDotRadius)), LRadioRadius / 2),
+              LTokens.Success, False, LTokens.SelectorStrokeWidth, LTokens.AlphaOpaque);
+          if Focused then
+            DrawCircle(ACanvas, LKnobCenter, LRadioRadius + FocusOutset,
+              LChrome.BorderColor, True, LChrome.BorderWidth, LChrome.BorderAlpha);
+          LTextLeft := Max(LTextLeft, LKnobCenter.X + LRadioRadius + LBoxPadding);
         end;
       end;
   else
     begin
-      LBoxPadding := CheckFocusOutset +
+      LBoxPadding := FocusOutset +
         Ceil(Max(LTokens.InputBorderWidth, LTokens.InputFocusBorderWidth) / 2);
       LBoxSize := Min(Pixels(Round(LTokens.SelectorCheckSize)),
         Max(0.0, Min(ADest.Width, ADest.Height) - 2 * LBoxPadding));
@@ -437,9 +438,9 @@ begin
       if Focused and (LBoxSize > 0) then
       begin
         LFocusRect := LBoxRect;
-        LFocusRect.Inflate(CheckFocusOutset, CheckFocusOutset);
+        LFocusRect.Inflate(FocusOutset, FocusOutset);
         FRenderer.StrokeRoundRect(ACanvas, LFocusRect, LChrome.BorderColor,
-          Pixels(Round(LTokens.SelectorCheckRadius)) + CheckFocusOutset,
+          Pixels(Round(LTokens.SelectorCheckRadius)) + FocusOutset,
           LChrome.BorderWidth, LChrome.BorderAlpha);
       end;
     end;

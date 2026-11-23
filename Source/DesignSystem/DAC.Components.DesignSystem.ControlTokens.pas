@@ -919,6 +919,7 @@ type
     TooltipText: TAlphaColor;
     ContainerSuiteBackground: TAlphaColor;
     ContainerSuiteBorder: TAlphaColor;
+    ContainerHeaderBackground: TAlphaColor;
     ContainerDarkBackground: TAlphaColor;
     ContainerDarkBorder: TAlphaColor;
     ContainerDarkCardBackground: TAlphaColor;
@@ -1734,6 +1735,7 @@ begin
   Result.TooltipText := Result.FeedbackText;
   Result.ContainerSuiteBackground := Result.PopupBackground;
   Result.ContainerSuiteBorder := Result.PopupBorder;
+  Result.ContainerHeaderBackground := TAlphaColor($FF182E1F);
   Result.ContainerDarkBackground := TAlphaColor($E60E1F15);
   Result.ContainerDarkBorder := TAlphaColor($1CFFFFFF);
   Result.ContainerDarkCardBackground := TAlphaColor($E00C1D13);
@@ -2033,6 +2035,7 @@ begin
   Result.TooltipText := Result.FeedbackText;
   Result.ContainerSuiteBackground := Result.PopupBackground;
   Result.ContainerSuiteBorder := Result.PopupBorder;
+  Result.ContainerHeaderBackground := TAlphaColor($FFEDF1ED);
   { "Dark" is a serialized appearance name. Its effective palette follows
     ThemeMode so a component under a white parent never retains dark glass. }
   Result.ContainerDarkBackground := TAlphaColor($FFFDFEFD);

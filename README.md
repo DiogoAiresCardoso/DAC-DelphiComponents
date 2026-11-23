@@ -124,6 +124,12 @@ Source/Controls/
   Controles VCL que hospedam a superficie Skia.
   Container e o section/card host reutilizavel da galeria, com cantos arredondados,
   header, padding de conteudo, fundo e borda desenhados com Skia.
+  No TDACContainer, os textos do cabecalho sao centralizados verticalmente na
+  area reservada por HeaderHeight. HeaderFont define a fonte do titulo. Com
+  HeaderFont.Color = clDefault, a cor segue TitleColor ou a paleta do tema.
+  A area do cabecalho cresce quando o texto precisa de mais espaco.
+  ShowHeaderBackground = True aplica a faixa do tema e um separador ao
+  cabecalho visivel. O valor padrao e False.
 
 Source/Hooks/
   Registro centralizado e idempotente de style hooks.

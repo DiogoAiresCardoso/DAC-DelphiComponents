@@ -31,6 +31,9 @@ type
   );
 
   TDACContainer = class(TCustomControl)
+  private type
+    { The title uses HeaderFont separately from the theme pass for TLabel children. }
+    THeaderLabel = class(TCustomLabel);
   private
     FAppearance: TDACContainerAppearance;
     FApplyingTheme: Boolean;
@@ -39,6 +42,7 @@ type
     FBorderColor: TAlphaColor;
     FCustomBackgroundColor: Boolean;
     FCustomBorderColor: Boolean;
+    FCustomHeaderFont: Boolean;
     FCustomSubtitleColor: Boolean;
     FCustomTitleColor: Boolean;
     FCustomBorderRadius: Boolean;
@@ -49,16 +53,20 @@ type
     FBorderWidth: Integer;
     FContentPadding: Integer;
     FCornerRadius: Integer;
+    FEffectiveHeaderHeight: Integer;
+    FHeaderFont: TFont;
     FHeaderHeight: Integer;
+    FHeaderMeasureBitmap: TBitmap;
     FPaintBox: TSkPaintBox;
     FRenderer: TDACSkiaRenderer;
     FSectionNumber: Integer;
     FShowHeader: Boolean;
+    FShowHeaderBackground: Boolean;
     FSubtitle: string;
     FSubtitleLabel: TDACSystemText;
     FSubtitleColor: TAlphaColor;
     FTitle: string;
-    FTitleLabel: TDACSystemText;
+    FTitleLabel: THeaderLabel;
     FTitleColor: TAlphaColor;
     FThemeMode: TDACThemeMode;
     procedure CMControlChange(var AMessage: TMessage); message CM_CONTROLCHANGE;
@@ -66,6 +74,7 @@ type
     procedure CMParentColorChanged(var AMessage: TMessage); message CM_PARENTCOLORCHANGED;
     procedure CMParentFontChanged(var AMessage: TMessage); message CM_PARENTFONTCHANGED;
     function HeaderText: string;
+    procedure HeaderFontChanged(Sender: TObject);
     function LayoutRect: TRect;
     procedure InvalidateChrome;
     procedure PaintBoxDraw(Sender: TObject; const ACanvas: ISkCanvas;
@@ -86,9 +95,11 @@ type
     procedure SetBorderWidth(const AValue: Integer);
     procedure SetContentPadding(const AValue: Integer);
     procedure SetCornerRadius(const AValue: Integer);
+    procedure SetHeaderFont(const AValue: TFont);
     procedure SetHeaderHeight(const AValue: Integer);
     procedure SetSectionNumber(const AValue: Integer);
     procedure SetShowHeader(const AValue: Boolean);
+    procedure SetShowHeaderBackground(const AValue: Boolean);
     procedure SetSubtitle(const AValue: string);
     procedure SetSubtitleColor(const AValue: TAlphaColor);
     procedure SetTitle(const AValue: string);
@@ -132,6 +143,8 @@ type
     property CornerRadius: Integer read FCornerRadius write SetCornerRadius
       stored IsCornerRadiusStored;
     property Enabled;
+    property HeaderFont: TFont read FHeaderFont write SetHeaderFont
+      stored FCustomHeaderFont;
     property HeaderHeight: Integer read FHeaderHeight write SetHeaderHeight
       default DACContainerDefaultHeaderHeight;
     property ParentColor;
@@ -139,6 +152,8 @@ type
     property PopupMenu;
     property SectionNumber: Integer read FSectionNumber write SetSectionNumber default 0;
     property ShowHeader: Boolean read FShowHeader write SetShowHeader default True;
+    property ShowHeaderBackground: Boolean read FShowHeaderBackground
+      write SetShowHeaderBackground default False;
     property ShowHint;
     property Subtitle: string read FSubtitle write SetSubtitle;
     property SubtitleColor: TAlphaColor read FSubtitleColor
@@ -257,6 +272,14 @@ begin
   FShowHeader := True;
   Color := TDACComponentColors.ToVclColor(ResolvedBackgroundColor);
 
+  FHeaderFont := TFont.Create;
+  FHeaderFont.Name := TDACComponentStyle.FontFamily;
+  FHeaderFont.Size := TDACComponentStyle.SmallTextSize;
+  FHeaderFont.Style := [fsBold];
+  FHeaderFont.Color := clDefault;
+  FHeaderFont.OnChange := HeaderFontChanged;
+  FHeaderMeasureBitmap := Vcl.Graphics.TBitmap.Create;
+
   FRenderer := TDACSkiaRenderer.Create;
   FBackgroundPainter := TDACSkiaBackgroundPainter.Create(FRenderer);
   FBorderPainter := TDACSkiaBorderPainter.Create(FRenderer);
@@ -267,14 +290,21 @@ begin
   FPaintBox.StyleElements := [];
   FPaintBox.OnDraw := PaintBoxDraw;
 
-  FTitleLabel := TDACSystemText.Create(Self);
+  FTitleLabel := THeaderLabel.Create(Self);
+  FTitleLabel.AutoSize := False;
+  FTitleLabel.EllipsisPosition := epEndEllipsis;
+  FTitleLabel.Layout := tlCenter;
+  FTitleLabel.ParentFont := False;
+  FTitleLabel.ShowAccelChar := False;
+  FTitleLabel.StyleElements := [];
+  FTitleLabel.Transparent := True;
+  FTitleLabel.Visible := False;
   FTitleLabel.Parent := Self;
   FTitleLabel.SetSubComponent(True);
 
   FSubtitleLabel := TDACSystemText.Create(Self);
   FSubtitleLabel.Parent := Self;
   FSubtitleLabel.SetSubComponent(True);
-  FTitleLabel.ThemeMode := FThemeMode;
   FSubtitleLabel.ThemeMode := FThemeMode;
   ThemeChanged(Self);
   TDACThemeManager.RegisterListener(Self, ThemeChanged);
@@ -320,6 +350,8 @@ begin
   TDACThemeManager.UnregisterListener(Self);
   FSubtitleLabel.Free;
   FTitleLabel.Free;
+  FHeaderMeasureBitmap.Free;
+  FHeaderFont.Free;
   FPaintBox.Free;
   FBorderPainter.Free;
   FBackgroundPainter.Free;
@@ -354,7 +386,7 @@ begin
   inherited AdjustClientRect(Rect);
   LHeaderOffset := 0;
   if FShowHeader then
-    LHeaderOffset := Pixels(FHeaderHeight);
+    LHeaderOffset := FEffectiveHeaderHeight;
   LPadding := Pixels(FContentPadding);
 
   Inc(Rect.Left, LPadding);
@@ -374,8 +406,7 @@ begin
     previous inherited surface. Reapply the completed tree without requesting
     another handle or changing the z-order. }
   RefreshThemeDescendants;
-  UpdateHeaderLabels;
-  Redraw;
+  InvalidateChrome;
 end;
 
 function TDACContainer.ContentRect: TRect;
@@ -406,8 +437,8 @@ end;
 
 procedure TDACContainer.InvalidateChrome;
 begin
-  Realign;
   UpdateHeaderLabels;
+  Realign;
   Redraw;
   if FPaintBox = nil then
     Invalidate;
@@ -476,6 +507,8 @@ var
   LBackgroundRect: TRectF;
   LBorderRect: TRectF;
   LBorderStyle: TDACBorderStyle;
+  LHeaderRect: TRectF;
+  LDividerRect: TRectF;
   LInset: Single;
   LScale: Single;
   LTokens: TDACControlTokens;
@@ -504,6 +537,32 @@ begin
   LBackgroundStyle.Radius := FCornerRadius;
   LBackgroundStyle.Alpha := LTokens.AlphaOpaque;
   FBackgroundPainter.Draw(ACanvas, LBackgroundRect, LBackgroundStyle);
+
+  if FShowHeader and FShowHeaderBackground and (FEffectiveHeaderHeight > 0) then
+  begin
+    LHeaderRect := LBackgroundRect;
+    LHeaderRect.Bottom := Min(LBackgroundRect.Bottom, FEffectiveHeaderHeight);
+    if not LHeaderRect.IsEmpty then
+    begin
+      ACanvas.Save;
+      try
+        ACanvas.ClipRoundRect(TSkRoundRect.Create(LBackgroundRect,
+          FCornerRadius, FCornerRadius), TSkClipOp.Intersect, True);
+        FRenderer.FillRoundRect(ACanvas, LHeaderRect,
+          LTokens.ContainerHeaderBackground, 0, LTokens.AlphaOpaque);
+        if LHeaderRect.Bottom < LBackgroundRect.Bottom then
+        begin
+          LDividerRect := LHeaderRect;
+          LDividerRect.Top := Max(LHeaderRect.Top,
+            LHeaderRect.Bottom - LTokens.ContainerBorderWidth);
+          FRenderer.FillRoundRect(ACanvas, LDividerRect,
+            LTokens.ContainerSuiteBorder, 0, LTokens.AlphaOpaque);
+        end;
+      finally
+        ACanvas.Restore;
+      end;
+    end;
+  end;
 
   LBorderStyle.Color := FBorderColor;
   LBorderStyle.Radius := FBorderRadius;
@@ -640,12 +699,9 @@ begin
     Font.Size := TDACComponentStyle.TextSize;
     Font.Style := [];
     Font.Color := TDACComponentColors.ToVclColor(FTitleColor);
-    if FTitleLabel <> nil then
-      FTitleLabel.ThemeMode := FThemeMode;
     if FSubtitleLabel <> nil then
       FSubtitleLabel.ThemeMode := FThemeMode;
     SynchronizeNativeLabels;
-    UpdateHeaderLabels;
     InvalidateChrome;
   finally
     FApplyingTheme := False;
@@ -730,6 +786,17 @@ begin
   InvalidateChrome;
 end;
 
+procedure TDACContainer.HeaderFontChanged(Sender: TObject);
+begin
+  FCustomHeaderFont := True;
+  InvalidateChrome;
+end;
+
+procedure TDACContainer.SetHeaderFont(const AValue: TFont);
+begin
+  FHeaderFont.Assign(AValue);
+end;
+
 procedure TDACContainer.SetHeaderHeight(const AValue: Integer);
 begin
   if FHeaderHeight = AValue then
@@ -758,6 +825,14 @@ begin
   InvalidateChrome;
 end;
 
+procedure TDACContainer.SetShowHeaderBackground(const AValue: Boolean);
+begin
+  if FShowHeaderBackground = AValue then
+    Exit;
+  FShowHeaderBackground := AValue;
+  Redraw;
+end;
+
 procedure TDACContainer.SetSubtitle(const AValue: string);
 begin
   if FSubtitle = AValue then
@@ -784,7 +859,6 @@ begin
   if FTitle = AValue then
     Exit;
   FTitle := AValue;
-  UpdateHeaderLabels;
   InvalidateChrome;
 end;
 
@@ -797,15 +871,25 @@ begin
   if FTitleColor = LValue then
     Exit;
   FTitleColor := LValue;
-  UpdateHeaderLabels;
   InvalidateChrome;
 end;
 
 procedure TDACContainer.UpdateHeaderLabels;
 var
   LContentWidth: Integer;
+  LHasSubtitle: Boolean;
+  LHasTitle: Boolean;
+  LHeaderPadding: Integer;
+  LHeaderTextHeight: Integer;
+  LHeaderTextGap: Integer;
   LPadding: Integer;
+  LSubtitleHeight: Integer;
+  LSubtitleTop: Integer;
   LText: string;
+  LTheme: IDACComponentsTheme;
+  LTitleHeight: Integer;
+  LTitleTop: Integer;
+  LTitleTokens: TDACControlTokens;
   LTokens: TDACControlTokens;
 begin
   if (FTitleLabel = nil) or (FSubtitleLabel = nil) then
@@ -814,32 +898,66 @@ begin
     Exit;
 
   LPadding := Pixels(FContentPadding);
-  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+  LTheme := TDACComponentStyle.ResolveForSurface(Self, FThemeMode);
+  LTokens := LTheme.Tokens.Controls;
   LContentWidth := Width - (LPadding * 2);
   if LContentWidth < 0 then
     LContentWidth := 0;
 
   LText := HeaderText;
+  LHasTitle := LText <> '';
+  LHasSubtitle := FSubtitle.Trim <> '';
+  LTitleHeight := Pixels(Round(LTokens.ContainerTitleHeight));
+  LSubtitleHeight := Pixels(Round(LTokens.ContainerSubtitleHeight));
 
-  FTitleLabel.Visible := FShowHeader and (LText <> '');
-  FTitleLabel.SetBounds(LPadding, LPadding + Pixels(Round(LTokens.ContainerTitleTopOffset)),
-    LContentWidth, Pixels(Round(LTokens.ContainerTitleHeight)));
-  FTitleLabel.Text := LText;
-  FTitleLabel.Role := mtrSmall;
-  FTitleLabel.Bold := True;
-  if FCustomTitleColor then
-    FTitleLabel.TextColor := FTitleColor
-  else if FAppearance in [mcaDarkPanel, mcaDarkCard] then
-    FTitleLabel.Tone := mttPrimary
-  else
-    FTitleLabel.Tone := mttDefault;
-  FTitleLabel.HorzAlign := mthaLeft;
-  FTitleLabel.VertAlign := mtvaCenter;
-  FTitleLabel.MaxLines := 1;
+  FTitleLabel.Font.Assign(FHeaderFont);
+  if FHeaderFont.Color = clDefault then
+  begin
+    LTitleTokens := TDACComponentStyle.ResolveForSurface(FTitleLabel,
+      FThemeMode).Tokens.Controls;
+    if FCustomTitleColor then
+      FTitleLabel.Font.Color := TDACComponentColors.ToVclColor(FTitleColor)
+    else if FAppearance in [mcaDarkPanel, mcaDarkCard] then
+      FTitleLabel.Font.Color := TDACComponentColors.ToVclColor(LTitleTokens.SystemTextPrimary)
+    else
+      FTitleLabel.Font.Color := TDACComponentColors.ToVclColor(LTitleTokens.InputText);
+  end;
+  if FShowHeader and LHasTitle then
+  begin
+    FHeaderMeasureBitmap.Canvas.Font.Assign(FHeaderFont);
+    LTitleHeight := Max(LTitleHeight, FHeaderMeasureBitmap.Canvas.TextHeight('Ag'));
+  end;
 
-  FSubtitleLabel.Visible := FShowHeader and (FSubtitle.Trim <> '');
-  FSubtitleLabel.SetBounds(LPadding, LPadding + Pixels(Round(LTokens.ContainerSubtitleTopOffset)),
-    LContentWidth, Pixels(Round(LTokens.ContainerSubtitleHeight)));
+  FEffectiveHeaderHeight := Pixels(FHeaderHeight);
+  LTitleTop := LPadding + Pixels(Round(LTokens.ContainerTitleTopOffset));
+  LSubtitleTop := LPadding + Pixels(Round(LTokens.ContainerSubtitleTopOffset));
+  if FShowHeader and (FEffectiveHeaderHeight > 0) and (LHasTitle or LHasSubtitle) then
+  begin
+    LHeaderPadding := Pixels(Round(LTheme.Tokens.Spacing.S8));
+    LHeaderTextGap := Pixels(Round(LTheme.Tokens.Spacing.S4));
+    LHeaderTextHeight := 0;
+    if LHasTitle then
+      Inc(LHeaderTextHeight, LTitleHeight);
+    if LHasSubtitle then
+    begin
+      if LHasTitle then
+        Inc(LHeaderTextHeight, LHeaderTextGap);
+      Inc(LHeaderTextHeight, LSubtitleHeight);
+    end;
+    FEffectiveHeaderHeight := Max(FEffectiveHeaderHeight,
+      LHeaderTextHeight + 2 * LHeaderPadding);
+    LTitleTop := (FEffectiveHeaderHeight - LHeaderTextHeight) div 2;
+    LSubtitleTop := LTitleTop;
+    if LHasTitle then
+      Inc(LSubtitleTop, LTitleHeight + LHeaderTextGap);
+  end;
+
+  FTitleLabel.Visible := FShowHeader and LHasTitle;
+  FTitleLabel.SetBounds(LPadding, LTitleTop, LContentWidth, LTitleHeight);
+  FTitleLabel.Caption := LText;
+
+  FSubtitleLabel.Visible := FShowHeader and LHasSubtitle;
+  FSubtitleLabel.SetBounds(LPadding, LSubtitleTop, LContentWidth, LSubtitleHeight);
   FSubtitleLabel.Text := FSubtitle;
   FSubtitleLabel.Role := mtrCaption;
   FSubtitleLabel.Bold := False;

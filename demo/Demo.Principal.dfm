@@ -154,6 +154,7 @@ object Form1: TForm1
           Width = 370
           Height = 224
           Appearance = mcaDarkPanel
+          ShowHeaderBackground = True
           Title = 'Acoes rapidas'
           TabOrder = 2
           object dashQuickActionsGrid: TDACGridContainer

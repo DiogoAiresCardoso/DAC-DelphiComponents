@@ -20,7 +20,6 @@ type
 implementation
 
 uses
-  Winapi.Messages,
   Winapi.Windows,
   System.Classes,
   System.IOUtils,
@@ -133,8 +132,6 @@ begin
 
     GInterFontInstalled := AddFontResourceEx(PChar(GInterFontFileName),
       FR_PRIVATE, nil) > 0;
-    if GInterFontInstalled then
-      SendMessage(HWND_BROADCAST, WM_FONTCHANGE, 0, 0);
   except
     GInterFontInstalled := False;
   end;
@@ -146,7 +143,6 @@ begin
     Exit;
 
   RemoveFontResourceEx(PChar(GInterFontFileName), FR_PRIVATE, nil);
-  SendMessage(HWND_BROADCAST, WM_FONTCHANGE, 0, 0);
   GInterFontInstalled := False;
 end;
 

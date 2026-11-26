@@ -193,6 +193,7 @@ type
     function CanScrollInDirection(const AWheelDelta: SmallInt): Boolean;
     function HasRuntimeScrollAncestor: Boolean;
     function NativeLineHeight: Integer;
+    function VisibleLineCount: Integer;
     function ResolveLinesPerDetent: Integer;
     function ShouldOwnWheel(const APoint: TPoint): Boolean;
   protected
@@ -229,35 +230,21 @@ end;
 function TDACNativeMemo.CanScrollInDirection(
   const AWheelDelta: SmallInt): Boolean;
 var
-  LFormatRect: TRect;
-  LLastLineIndex: LRESULT;
-  LLastLinePosition: LRESULT;
-  LLastLineTop: SmallInt;
+  LFirstLine: Integer;
   LLineCount: Integer;
 begin
   Result := False;
   if (AWheelDelta = 0) or not HandleAllocated or not IsWindow(Handle) then
     Exit;
-  if AWheelDelta > 0 then
-  begin
-    Result := SendMessage(Handle, EM_GETFIRSTVISIBLELINE, 0, 0) > 0;
-    Exit;
-  end;
 
+  LFirstLine := SendMessage(Handle, EM_GETFIRSTVISIBLELINE, 0, 0);
+  if AWheelDelta > 0 then
+    Exit(LFirstLine > 0);
+
+  // EDIT counts wrapped rows and a trailing empty line. That last row
+  // has no character whose screen position can be queried.
   LLineCount := SendMessage(Handle, EM_GETLINECOUNT, 0, 0);
-  if LLineCount <= 0 then
-    Exit;
-  LLastLineIndex := SendMessage(Handle, EM_LINEINDEX, LLineCount - 1, 0);
-  if LLastLineIndex < 0 then
-    Exit;
-  LLastLinePosition := SendMessage(Handle, EM_POSFROMCHAR,
-    LLastLineIndex, 0);
-  if LLastLinePosition = -1 then
-    Exit;
-  LLastLineTop := SmallInt(HiWord(DWORD(LLastLinePosition)));
-  FillChar(LFormatRect, SizeOf(LFormatRect), 0);
-  SendMessage(Handle, EM_GETRECT, 0, LPARAM(@LFormatRect));
-  Result := LLastLineTop + NativeLineHeight > LFormatRect.Bottom;
+  Result := LLineCount - LFirstLine > VisibleLineCount;
 end;
 
 function TDACNativeMemo.HasRuntimeScrollAncestor: Boolean;
@@ -285,7 +272,6 @@ end;
 
 function TDACNativeMemo.ResolveLinesPerDetent: Integer;
 var
-  LFormatRect: TRect;
   LScrollLines: Cardinal;
 begin
   if Assigned(GWheelScrollLinesQuery) then
@@ -299,13 +285,7 @@ begin
   if LScrollLines = 0 then
     Exit(0);
   if LScrollLines = WHEEL_PAGESCROLL then
-  begin
-    FillChar(LFormatRect, SizeOf(LFormatRect), 0);
-    SendMessage(Handle, EM_GETRECT, 0, LPARAM(@LFormatRect));
-    Result := Max(1, ((LFormatRect.Bottom - LFormatRect.Top) div
-      NativeLineHeight) - 1);
-    Exit;
-  end;
+    Exit(Max(1, VisibleLineCount - 1));
   Result := Min(Integer(LScrollLines), 100);
 end;
 
@@ -380,12 +360,22 @@ begin
     if LFont <> 0 then
       LOldFont := SelectObject(LDC, LFont);
     if GetTextMetrics(LDC, LTextMetric) then
-      Result := Max(1, LTextMetric.tmHeight + LTextMetric.tmExternalLeading);
+      // Multiline EDIT advances each row by tmHeight.
+      Result := Max(1, LTextMetric.tmHeight);
   finally
     if LOldFont <> 0 then
       SelectObject(LDC, LOldFont);
     ReleaseDC(Handle, LDC);
   end;
+end;
+
+function TDACNativeMemo.VisibleLineCount: Integer;
+var
+  LFormatRect: TRect;
+begin
+  FillChar(LFormatRect, SizeOf(LFormatRect), 0);
+  SendMessage(Handle, EM_GETRECT, 0, LPARAM(@LFormatRect));
+  Result := Max(1, (LFormatRect.Bottom - LFormatRect.Top) div NativeLineHeight);
 end;
 
 function TDACNativeMemo.ShouldOwnWheel(const APoint: TPoint): Boolean;

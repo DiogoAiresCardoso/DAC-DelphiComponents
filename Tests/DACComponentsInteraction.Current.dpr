@@ -6,6 +6,7 @@ program DACComponentsInteractionCurrent;
 uses
   DACComponentsButtonLayout.Tests in 'DACComponentsButtonLayout.Tests.pas',
   DACComponentsIcons.Tests in 'DACComponentsIcons.Tests.pas',
+  DACComponentsScrollWheel.Tests in 'DACComponentsScrollWheel.Tests.pas',
   Data.FmtBcd,
   System.Classes,
   System.SysUtils,
@@ -1177,6 +1178,7 @@ begin
   try
     Application.Initialize;
     RunInteraction;
+    RunScrollWheelTests;
     Writeln('DACComponentsInteraction: PASS');
     ExitCode := 0;
   except

@@ -59,7 +59,6 @@ type
     function CanArbitrateNestedWheel: Boolean;
     function WheelPointBelongsToContainer(const APoint: TPoint): Boolean;
     function ParentSurfaceColor: TAlphaColor;
-    procedure ScrollVertically(const ACode: Word);
     procedure CMMouseWheel(var AMessage: TCMMouseWheel); message CM_MOUSEWHEEL;
     procedure CMParentColorChanged(var AMessage: TMessage); message CM_PARENTCOLORCHANGED;
     procedure CMParentFontChanged(var AMessage: TMessage); message CM_PARENTFONTCHANGED;
@@ -247,10 +246,11 @@ end;
 
 procedure TDACScrollContainer.CMMouseWheel(var AMessage: TCMMouseWheel);
 var
-  LCode: Word;
   LNotches: Integer;
+  LOldPosition: Integer;
+  LPixelsPerNotch: Int64;
   LScrollLines: Cardinal;
-  LSteps: Integer;
+  LTarget: Int64;
 begin
   if not CanArbitrateNestedWheel or
     not WheelPointBelongsToContainer(
@@ -285,27 +285,22 @@ begin
     Exit;
 
   if LScrollLines = WHEEL_PAGESCROLL then
-    LSteps := 1
-  else
-    LSteps := Min(Integer(LScrollLines), 100);
-  if LNotches > 0 then
-    LCode := SB_LINEUP
-  else
-    LCode := SB_LINEDOWN;
-  if LScrollLines = WHEEL_PAGESCROLL then
   begin
-    if LNotches > 0 then
-      LCode := SB_PAGEUP
-    else
-      LCode := SB_PAGEDOWN;
-  end;
+    LPixelsPerNotch := ClientHeight;
+    // VCL uses nine tenths of the viewport for a smooth page command.
+    if VertScrollBar.Smooth then
+      LPixelsPerNotch := (LPixelsPerNotch * 9) div 10;
+  end
+  else
+    LPixelsPerNotch := Int64(Min(LScrollLines, Cardinal(100))) *
+      VertScrollBar.Increment;
 
-  LSteps := LSteps * Abs(LNotches);
-  while LSteps > 0 do
-  begin
-    ScrollVertically(LCode);
-    Dec(LSteps);
-  end;
+  LOldPosition := VertScrollBar.Position;
+  LTarget := LOldPosition - LNotches * LPixelsPerNotch;
+  // Position clamps to the effective VCL range and moves all children once.
+  VertScrollBar.Position := Integer(EnsureRange(LTarget, 0, High(Integer)));
+  if VertScrollBar.Position <> LOldPosition then
+    RedrawWindow(Handle, nil, 0, RDW_INVALIDATE or RDW_FRAME);
 end;
 
 function TDACScrollContainer.CanArbitrateNestedWheel: Boolean;
@@ -434,11 +429,6 @@ begin
   else
     Result := TDACComponentColors.CompositeOver(LBackground,
       ParentSurfaceColor);
-end;
-
-procedure TDACScrollContainer.ScrollVertically(const ACode: Word);
-begin
-  Perform(WM_VSCROLL, ACode, 0);
 end;
 
 procedure TDACScrollContainer.Redraw;
@@ -647,7 +637,6 @@ begin
   case Message.Msg of
     WM_HSCROLL,
     WM_VSCROLL,
-    WM_MOUSEWHEEL,
     WM_SIZE:
       begin
         UpdateChromeBounds;

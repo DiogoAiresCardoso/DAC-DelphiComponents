@@ -54,6 +54,14 @@
         <DCCReference Include="..\Source\Core\DAC.Components.Types.pas"/>
         <DCCReference Include="..\Source\Core\DAC.Components.Geometry.pas"/>
         <DCCReference Include="..\Source\Core\DAC.Components.BoxGeometry.pas"/>
+        <DCCReference Include="..\Source\Core\DAC.Components.TitleBarLayout.pas"/>
+        <DCCReference Include="..\Source\DesignSystem\DAC.Components.DesignSystem.WindowTheme.pas"/>
+        <DCCReference Include="..\Source\Skia\DAC.Components.Skia.TitleBarPainter.pas"/>
+        <DCCReference Include="..\Source\Windowing\DAC.Components.WindowDwm.pas"/>
+        <DCCReference Include="..\Source\Windowing\DAC.Components.WindowFrame.pas"/>
+        <DCCReference Include="..\Source\Windowing\DAC.Components.WindowSession.pas"/>
+        <DCCReference Include="..\Source\Windowing\DAC.Components.WindowDiscovery.pas"/>
+        <DCCReference Include="..\Source\Windowing\DAC.Components.WindowManager.pas"/>
         <DCCReference Include="..\Source\Skia\DAC.Components.Skia.Contour.pas"/>
         <DCCReference Include="..\Source\Skia\DAC.Components.Skia.BoxFill.pas"/>
         <DCCReference Include="..\Source\Skia\DAC.Components.Skia.BoxBorder.pas"/>
@@ -608,7 +616,7 @@
         <DCC_BplOutput>..\Build\Bpl\$(Platform)\$(Config)</DCC_BplOutput>
         <DCC_DcuOutput>..\Build\Dcu\$(Platform)\$(Config)\DACSkiaComponents</DCC_DcuOutput>
         <DCC_ExeOutput>..\Build\Bpl\$(Platform)\$(Config)</DCC_ExeOutput>
-        <DCC_UnitSearchPath>..\Source\Core;..\Source\DesignSystem;..\Source\Skia;..\Source\Controls;..\Source\Hooks;..\Source\DesignTime;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_UnitSearchPath>..\Source\Core;..\Source\Windowing;..\Source\DesignSystem;..\Source\Skia;..\Source\Controls;..\Source\Hooks;..\Source\DesignTime;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
         <DCC_Namespace>System;Xml;Data;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;$(DCC_Namespace)</DCC_Namespace>
         <DCC_UsePackage>rtl;designide;dbrtl;vcl;vclimg;Skia.Package.RTL;Skia.Package.VCL;$(DCC_UsePackage)</DCC_UsePackage>
         <GenPackage>true</GenPackage>

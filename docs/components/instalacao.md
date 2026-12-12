@@ -16,6 +16,10 @@ O projeto da galeria usa Delphi 10.2 Tokyo e VCL Win32. Use uma versão do Skia4
 2. Para trabalhar com os pacotes separados, compile primeiro o [runtime](../../Package/DACSkiaComponentsRuntime.dpk) e depois compile e instale o [design-time](../../Package/DACSkiaComponentsDesign.dpk). Adicione a pasta do `.dcp` do runtime ao caminho do compilador e deixe o `.bpl` acessível à IDE. Escolha uma forma de instalação por IDE.
 3. No formulário VCL, solte um controle da paleta, ajuste `Name`, `Align` ou `Anchors` e configure o evento no Object Inspector. Use o pacote runtime equivalente caso o executável seja compilado com runtime packages.
 
+## Barra de título opcional
+
+Para adotar a [barra de título da DAC](../arquitetura/janelas-dac.md), inclua também `Source/Windowing` no caminho de busca dos fontes e instale `TDACWindowManager` no programa. Os formulários mantêm seus DFMs e eventos. A instalação dos pacotes na IDE deixa o serviço desligado.
+
 ## Criar por código
 
 Inclua no `uses` a unit indicada na ficha do controle. Em um projeto compilado a partir dos fontes, inclua no caminho de busca as pastas `Source/Core`, `Source/DesignSystem`, `Source/Skia`, `Source/Controls` e `Source/Hooks`, além das dependências Skia. Para DFM carregado sem pacote registrado, inclua `DAC.Components.Controls.Register` no executável para registrar as classes da suíte.

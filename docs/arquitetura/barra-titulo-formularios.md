@@ -2,6 +2,8 @@
 
 **Estudo de arquitetura · 12/12/2026 · Delphi 10.2 Tokyo / VCL / Win32 · proposta para avaliação**
 
+> **Implementação no Demo** — Consulte o [guia do serviço de janelas](janelas-dac.md) para a API, a estratégia adotada, as verificações e os limites atuais. O texto abaixo preserva a proposta original.
+
 ## Recomendação
 
 Ativar um serviço de janelas uma única vez no programa. A partir daí, cada formulário elegível recebe a aparência da DAC ao abrir e acompanha as mudanças de tema. A aplicação conserva suas classes de formulário, seus DFMs e seus eventos. A paleta continua com 32 componentes. A proposta não depende de `TFormStyleHook`, de um arquivo de estilo ou de uma classe base comum.
@@ -78,7 +80,7 @@ A implementação futura pode agrupar os adaptadores em `Source/Windowing`, mant
 
 ### Como uma aplicação usaria o serviço
 
-Exemplo conceitual de integração no DPR. Os métodos abaixo ainda não existem.
+Exemplo de integração no DPR. O [programa do Demo](../../demo/Demo.dpr) mostra também a escolha de modo.
 
 ```pascal
 Application.Initialize;

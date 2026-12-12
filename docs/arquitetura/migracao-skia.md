@@ -15,7 +15,7 @@ O [diagnóstico inicial](motor-renderizacao-skia.md) registra a revisão anterio
 
 ## Independência de estilos VCL
 
-O [estudo da barra de título dos formulários](barra-titulo-formularios.md) descreve uma extensão proposta para aplicar o tema às janelas da aplicação. A integração com a moldura ainda está em análise.
+O [serviço de janelas](janelas-dac.md) aplica o tema à barra de título dos formulários elegíveis. A ativação é opcional e centralizada no programa. O [estudo original](barra-titulo-formularios.md) documenta os critérios de compatibilidade.
 
 O [Demo](../../demo/Demo.dpr) inicia com o estilo de sistema. O projeto e o recurso compilado não incorporam o arquivo de estilo. A alternância claro/escuro ocorre em `TDACThemeManager`. O formulário de confirmação abre outra árvore visual e recebe o modo atual no seu contêiner. Aplicações consumidoras continuam livres para escolher o próprio estilo.
 

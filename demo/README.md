@@ -10,6 +10,14 @@ Abra [DemoComponentes.groupproj](DemoComponentes.groupproj) no Delphi 10.2 Tokyo
 - [Demo.Confirmacao.dfm](Demo.Confirmacao.dfm) pertence ao mesmo executável. A janela usa `TDACContainer`, `TDACModalDialog` e `TDACButton`. A página **Mensagens** abre a janela com `TDACBackdrop`.
 - [Demo.ValidacaoSkia.pas](Demo.ValidacaoSkia.pas) concentra as verificações opcionais. O uso normal da galeria dispensa os parâmetros de validação.
 
+## Barra de título
+
+O [Demo.dpr](Demo.dpr) instala o serviço uma vez e escolhe o modo com botões DAC. Execute `Demo.exe -janela-nativa` para usar os botões do Windows com as cores da DAC quando disponíveis. Execute `Demo.exe -janela-sistema` para desligar o serviço. A seleção do tema da galeria funciona nos três casos.
+
+Em **Mensagens**, abra a confirmação, observe a barra da janela e cancele ou envie o pedido. Em **Datas e seleção**, abra o calendário. O calendário e a máscara da confirmação permanecem sem título. O [guia de integração](../docs/arquitetura/janelas-dac.md) descreve as exceções e a reversão.
+
+Com `-validar-skia -capturar`, [Demo.ValidacaoJanela.pas](Demo.ValidacaoJanela.pas) salva a galeria completa, a barra, os botões e o diálogo em ambos os temas, além das amostras nativa e maximizada. As 22 capturas da área cliente continuam disponíveis. Os parâmetros de comparação `-janela-nativa` e `-janela-sistema` executam a validação da galeria sem forçar a troca para a barra DAC.
+
 ## O que experimentar
 
 | Página | Interação |

@@ -5,6 +5,10 @@ uses
   Vcl.Forms,
   MidasLib,
   DAC.Components.DesignSystem.Theme,
+  DAC.Components.TitleBarLayout,
+  DAC.Components.WindowManager,
+  Demo.Icone in 'Demo.Icone.pas',
+  Demo.ValidacaoJanela in 'Demo.ValidacaoJanela.pas',
   Demo.Confirmacao in 'Demo.Confirmacao.pas' {ConfirmacaoPedido},
   Demo.Dados in 'Demo.Dados.pas',
   Demo.ValidacaoSkia in 'Demo.ValidacaoSkia.pas',
@@ -16,13 +20,23 @@ begin
   Application.Initialize;
   Application.MainFormOnTaskbar := True;
   TDACThemeManager.SetApplicationMode(dtmLight);
-  Application.CreateForm(TForm1, Form1);
-  if FindCmdLineSwitch('validar-skia') then
-    try
-      ValidarGaleria(Form1);
-    finally
-      FreeAndNil(Form1);
-    end
-  else
-    Application.Run;
+  AplicarIconeDaGaleria;
+  if FindCmdLineSwitch('janela-nativa') then
+    TDACWindowManager.Install(dwmNative)
+  else if not FindCmdLineSwitch('janela-sistema') then
+    TDACWindowManager.Install(dwmSkia);
+  try
+    Application.CreateForm(TForm1, Form1);
+    TDACWindowManager.Refresh;
+    if FindCmdLineSwitch('validar-skia') then
+      try
+        ValidarGaleria(Form1);
+      finally
+        FreeAndNil(Form1);
+      end
+    else
+      Application.Run;
+  finally
+    TDACWindowManager.Uninstall;
+  end;
 end.

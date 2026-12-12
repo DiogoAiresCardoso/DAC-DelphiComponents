@@ -57,6 +57,7 @@ uses
   DAC.Components.Skia.BorderPainter,
   DAC.Components.Skia.Renderer,
   DAC.Components.Skia.ScrollBarRenderer,
+  Demo.ValidacaoJanela,
   Demo.Confirmacao;
 
 type
@@ -1083,6 +1084,8 @@ begin
   try
     try
       CheckGallery(AForm, LLog);
+      if not FindCmdLineSwitch('janela-sistema') and not FindCmdLineSwitch('janela-nativa') then
+        ValidateWindows(AForm, LLog, EvidenceDirectory);
       CheckInteractions(AForm, LLog);
       CheckChartRecovery(AForm.demoBarChart);
       CheckTextAndCharts;

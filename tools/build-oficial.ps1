@@ -51,7 +51,7 @@ function Invoke-DacPackages([string]$Mode) {
             New-Item -ItemType Directory -Path $dcu -Force | Out-Null
             # O design usa o DCP e as DCUs do runtime gerados nesta passagem.
             $flags = if ($name -eq 'DACSkiaComponentsRuntime') {
-                @('-B', "-U$search;..\Source\Core;..\Source\Controls;..\Source\DesignSystem;..\Source\Skia;..\Source\Hooks")
+                @('-B', "-U$search;..\Source\Core;..\Source\Windowing;..\Source\Controls;..\Source\DesignSystem;..\Source\Skia;..\Source\Hooks")
             } else {
                 @("-U$search;..\Source\DesignTime", '-LUDACSkiaComponentsRuntime;designide')
             }

@@ -47,7 +47,7 @@
         <DCC_DcuOutput>..\Build\Dcu\$(Platform)\$(Config)\Demo</DCC_DcuOutput>
         <DCC_ExeOutput>..\Build\Exe\$(Platform)\$(Config)</DCC_ExeOutput>
         <DCC_CBuilderOutput>None</DCC_CBuilderOutput>
-        <DCC_UnitSearchPath>..\Source\Core;..\Source\DesignSystem;..\Source\Skia;..\Source\Controls;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_UnitSearchPath>..\Source\Core;..\Source\Windowing;..\Source\DesignSystem;..\Source\Skia;..\Source\Controls;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
         <DCC_E>false</DCC_E>
         <DCC_N>false</DCC_N>
         <DCC_S>false</DCC_S>
@@ -102,6 +102,8 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="Demo.ValidacaoSkia.pas"/>
+        <DCCReference Include="Demo.Icone.pas"/>
+        <DCCReference Include="Demo.ValidacaoJanela.pas"/>
         <DCCReference Include="Demo.Dados.pas"/>
         <DCCReference Include="Demo.Confirmacao.pas">
             <Form>ConfirmacaoPedido</Form>

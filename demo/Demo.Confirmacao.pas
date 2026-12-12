@@ -35,6 +35,8 @@ begin
   inherited;
   // A modal form is a separate visual tree from the gallery.
   Conteudo.ThemeMode := TDACThemeManager.ApplicationMode;
+  Conteudo.CornerRadius := 0;
+  Conteudo.BorderWidth := 0;
 end;
 
 procedure TConfirmacaoPedido.CancelarClick(Sender: TObject);

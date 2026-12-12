@@ -89,6 +89,7 @@ uses
 constructor TDACSkiaControl.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
+  StyleElements := [];
   ControlStyle := ControlStyle + [csOpaque];
   Width := Round(TDACComponentStyle.Resolve(dtmInherit).Tokens.Controls.SkiaControlDefaultWidth);
   Height := Round(TDACComponentStyle.Resolve(dtmInherit).Tokens.Controls.SkiaControlDefaultHeight);
@@ -102,6 +103,7 @@ begin
   FContainer.Theme := ResolvedTheme;
 
   FPaintBox := TSkPaintBox.Create(Self);
+  FPaintBox.StyleElements := [];
   FPaintBox.Parent := Self;
   FPaintBox.Align := alClient;
   FPaintBox.OnDraw := PaintBoxDraw;
@@ -126,9 +128,8 @@ end;
 procedure TDACSkiaControl.DrawContent(const ACanvas: ISkCanvas;
   const ADest: TRectF);
 begin
-  FContainer.Theme := ResolvedTheme;
-  FBackgroundPainter.DrawPanel(ACanvas, ADest, ResolvedTheme);
-  FBorderPainter.DrawPanelBorder(ACanvas, ADest, ResolvedTheme);
+  FBackgroundPainter.DrawPanel(ACanvas, ADest, FContainer.Theme);
+  FBorderPainter.DrawPanelBorder(ACanvas, ADest, FContainer.Theme);
   FContainer.Draw(ACanvas);
 end;
 
@@ -152,7 +153,13 @@ end;
 procedure TDACSkiaControl.PaintBoxDraw(Sender: TObject;
   const ACanvas: ISkCanvas; const ADest: TRectF; const AOpacity: Single);
 begin
-  DrawContent(ACanvas, ADest);
+  if (ACanvas = nil) or ADest.IsEmpty then Exit;
+  ACanvas.Save;
+  try
+    DrawContent(ACanvas, ADest);
+  finally
+    ACanvas.Restore;
+  end;
 end;
 
 procedure TDACSkiaControl.PaintBoxMouseDown(Sender: TObject;
@@ -185,6 +192,8 @@ procedure TDACSkiaControl.Redraw;
 begin
   if (FPaintBox = nil) or (csDestroying in ComponentState) then
     Exit;
+  if (FContainer <> nil) and (FContainer.Theme <> ResolvedTheme) then
+    FContainer.Theme := ResolvedTheme;
   if csDesigning in ComponentState then
   begin
     { Design-time: descarta cache Skia e invalida a superficie do designer.
@@ -282,8 +291,6 @@ procedure TDACSkiaControl.ThemeChanged(Sender: TObject);
 begin
   if (FThemeMode <> dtmInherit) and (Sender <> Self) then
     Exit;
-  if FContainer <> nil then
-    FContainer.Theme := ResolvedTheme;
   Redraw;
 end;
 

@@ -50,8 +50,7 @@ type
       const AValidation: TDACFieldValidation): TDACResolvedFieldState; static;
   end;
 
-  { Resolved visual chrome for any field. Produced by TDACFieldChromeResolver
-    so every input draws identical border, background and text. }
+  { Resolved visual attributes. Families retain their established overrides. }
   TDACFieldChromeResult = record
     BorderColor: TAlphaColor;
     BorderAlpha: Byte;
@@ -65,7 +64,7 @@ type
   end;
 
   { Single source of truth for field chrome rendering.
-    Precedence (identical to TDACEdit):
+    Shared precedence, with Edit opacity handled by ResolveEdit:
       1. Disabled  2. Loading  3. ReadOnly
       4. Validation (border color)  5. Focus (border width)
       6. Hover  7. Normal }
@@ -73,6 +72,8 @@ type
   public
     class function Resolve(const AState: TDACResolvedFieldState;
       const ATokens: TDACControlTokens): TDACFieldChromeResult; static;
+    class function ResolveEdit(const AState: TDACResolvedFieldState;
+      const ATokens: TDACControlTokens; AUnderlined: Boolean): TDACFieldChromeResult; static;
   end;
 
   { Owns only native caption/support. Values stay in native VCL editors and
@@ -84,8 +85,9 @@ type
     FRequiredLabel: TLabel;
     FSupportLabel: TLabel;
     function MeasureTextWidth(const AText: string; const AFont: TFont): Integer;
-    procedure PrepareLabel(const ALabel: TLabel);
+    class procedure PrepareLabel(const ALabel: TLabel); static;
   public
+    class function CreateValueLabel(const AParent: TWinControl): TLabel; static;
     constructor Create(const AOwner: TComponent; const AParent: TWinControl);
     destructor Destroy; override;
     procedure SetFocusControl(const AControl: TWinControl);
@@ -442,6 +444,26 @@ begin
   end;
 end;
 
+class function TDACFieldChromeResolver.ResolveEdit(const AState: TDACResolvedFieldState;
+  const ATokens: TDACControlTokens; AUnderlined: Boolean): TDACFieldChromeResult;
+begin
+  Result := Resolve(AState, ATokens);
+  if AUnderlined then
+  begin
+    if not (AState.Availability in [mfaDisabled, mfaLoading]) then
+      Result.BackgroundColor := ATokens.InputUnderlinedBackground;
+    if (AState.Interaction = mfiFocused) or (AState.Validation <> mfvNormal) then
+      Result.BorderAlpha := ATokens.InputUnderlinedBorderAlphaFocus
+    else if AState.Interaction = mfiHover then
+      Result.BorderAlpha := ATokens.InputUnderlinedBorderAlphaHover
+    else
+      Result.BorderAlpha := ATokens.InputUnderlinedBorderAlphaNormal;
+  end
+  else if (AState.Interaction = mfiFocused) and
+    not (AState.Availability in [mfaDisabled, mfaLoading]) then
+    Result.BorderAlpha := ATokens.InputBorderAlphaFocus;
+end;
+
 constructor TDACFieldTextSupport.Create(const AOwner: TComponent;
   const AParent: TWinControl);
 begin
@@ -488,12 +510,25 @@ begin
   end;
 end;
 
-procedure TDACFieldTextSupport.PrepareLabel(const ALabel: TLabel);
+class function TDACFieldTextSupport.CreateValueLabel(
+  const AParent: TWinControl): TLabel;
 begin
+  Result := TLabel.Create(AParent);
+  PrepareLabel(Result);
+  // Values are data, including any literal ampersands.
+  Result.ShowAccelChar := False;
+  Result.Parent := AParent;
+end;
+
+class procedure TDACFieldTextSupport.PrepareLabel(const ALabel: TLabel);
+begin
+  // The field resolves semantic colors. A VCL style or a surrounding tab
+  // must not replace them with its generic static-text color.
+  ALabel.SetSubComponent(True);
   ALabel.AutoSize := False;
   ALabel.Transparent := True;
   ALabel.ParentFont := False;
-  ALabel.StyleElements := ALabel.StyleElements - [seFont];
+  ALabel.StyleElements := [];
   ALabel.Font.Name := DACComponentFontFamily;
   ALabel.Font.Size := 9;
   ALabel.Font.Style := [];

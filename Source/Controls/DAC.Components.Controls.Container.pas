@@ -170,6 +170,7 @@ type
 implementation
 
 uses
+  DAC.Components.Skia.BoxComposer,
   System.Math,
   System.SysUtils,
   Winapi.Windows,
@@ -505,12 +506,10 @@ procedure TDACContainer.PaintBoxDraw(Sender: TObject;
 var
   LBackgroundStyle: TDACBackgroundStyle;
   LBackgroundRect: TRectF;
-  LBorderRect: TRectF;
+  LFrame: TDACBoxFrame;
   LBorderStyle: TDACBorderStyle;
   LHeaderRect: TRectF;
   LDividerRect: TRectF;
-  LInset: Single;
-  LScale: Single;
   LTokens: TDACControlTokens;
 begin
   if ACanvas = nil then
@@ -520,12 +519,9 @@ begin
     Exit;
 
   LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
-  LScale := LTokens.ContainerBorderWidth;
-  LInset := (LTokens.ContainerBorderWidth / 2) / LScale;
-  LBorderRect := FRenderer.SnapRect(TRectF.Create(0, 0, ADest.Width,
-    ADest.Height), LScale);
-  LBackgroundRect := LBorderRect;
-  LBackgroundRect.Inflate(-LInset, -LInset);
+  LFrame := TDACBoxFrame.Prepare(ADest.Width, ADest.Height,
+    LTokens.ContainerBorderWidth / 2);
+  LBackgroundRect := LFrame.FillBounds;
 
   ACanvas.Clear(ParentSurfaceColor);
 
@@ -570,7 +566,7 @@ begin
   LBorderStyle.Alpha := LTokens.AlphaOpaque;
   if FAppearance = mcaTransparent then
     LBorderStyle.Color := LTokens.TransparentSurfaceFallback;
-  FBorderPainter.Draw(ACanvas, LBorderRect, LBorderStyle);
+  FBorderPainter.Draw(ACanvas, LFrame.Bounds, LBorderStyle);
 end;
 
 function TDACContainer.ParentSurfaceColor: TAlphaColor;

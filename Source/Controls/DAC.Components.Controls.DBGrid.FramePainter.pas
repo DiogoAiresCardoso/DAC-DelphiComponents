@@ -76,8 +76,7 @@ var
 begin
   LWidth := ATokens.DataGridBorderWidth;
   LRect := FRenderer.SnapRect(ABounds, 1);
-  LRect.Inflate(-(LWidth / 2), -(LWidth / 2));
-  FRenderer.StrokeRoundRect(ACanvas, LRect, ATokens.DataGridBorder,
+  FRenderer.InnerBorder(ACanvas, LRect, ATokens.DataGridBorder,
     ARadius, LWidth);
 end;
 

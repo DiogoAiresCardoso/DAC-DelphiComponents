@@ -18,13 +18,6 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="rtl.dcp"/>
-        <DCCReference Include="..\Source\DesignSystem\DAC.Components.DesignSystem.BackdropTokens.pas"/>
-        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Types.pas"/>
-        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Geometry.pas"/>
-        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Observer.pas"/>
-        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Window.pas"/>
-        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Session.pas"/>
-        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.pas"/>
         <DCCReference Include="designide.dcp"/>
         <DCCReference Include="dbrtl.dcp"/>
         <DCCReference Include="vcldb.dcp"/>
@@ -32,6 +25,13 @@
         <DCCReference Include="vclimg.dcp"/>
         <DCCReference Include="Skia.Package.VCL.dcp"/>
         <DCCReference Include="Skia.Package.RTL.dcp"/>
+        <DCCReference Include="..\Source\DesignSystem\DAC.Components.DesignSystem.BackdropTokens.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Types.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Geometry.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Observer.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Window.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.Session.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.Backdrop.pas"/>
         <DCCReference Include="..\Source\Controls\DAC.Components.Controls.TreeView.Types.pas"/>
         <DCCReference Include="..\Source\Controls\DAC.Components.Controls.TreeView.Model.pas"/>
         <DCCReference Include="..\Source\Controls\DAC.Components.Controls.TreeView.Column.pas"/>
@@ -53,6 +53,11 @@
         <DCCReference Include="..\Source\Skia\DAC.Components.Skia.RasterSurface.pas"/>
         <DCCReference Include="..\Source\Core\DAC.Components.Types.pas"/>
         <DCCReference Include="..\Source\Core\DAC.Components.Geometry.pas"/>
+        <DCCReference Include="..\Source\Core\DAC.Components.BoxGeometry.pas"/>
+        <DCCReference Include="..\Source\Skia\DAC.Components.Skia.Contour.pas"/>
+        <DCCReference Include="..\Source\Skia\DAC.Components.Skia.BoxFill.pas"/>
+        <DCCReference Include="..\Source\Skia\DAC.Components.Skia.BoxBorder.pas"/>
+        <DCCReference Include="..\Source\Skia\DAC.Components.Skia.BoxComposer.pas"/>
         <DCCReference Include="..\Source\DesignSystem\DAC.Components.DesignSystem.ColorTokens.pas"/>
         <DCCReference Include="..\Source\DesignSystem\DAC.Components.DesignSystem.DashboardTokens.pas"/>
         <DCCReference Include="..\Source\DesignSystem\DAC.Components.DesignSystem.DemoTokens.pas"/>
@@ -631,7 +636,7 @@
     </PropertyGroup>
     <Target Name="WriteDacBuildProvenance">
         <MakeDir Directories="$(DAC_ProvenanceOutput)"/>
-        <WriteLinesToFile File="$(DAC_ProvenanceOutput)\manifest.txt" Overwrite="true" Lines="project=$(MSBuildProjectName);configuration=$(Config);platform=$(Platform);bplOutput=$(DCC_BplOutput);dcpOutput=$(DCC_DcpOutput);dcuOutput=$(DCC_DcuOutput);cBuilderOutput=$(DCC_CBuilderOutput);legacyArtifacts=preserved"/>
+        <WriteLinesToFile File="$(DAC_ProvenanceOutput)\manifest.txt" Overwrite="true" Lines="project=$(MSBuildProjectName);configuration=$(Config);platform=$(Platform);bplOutput=$(DCC_BplOutput);dcpOutput=$(DCC_DcpOutput);dcuOutput=$(DCC_DcuOutput);cBuilderOutput=$(DCC_CBuilderOutput);buildScope=official"/>
     </Target>
     <Import Project="$(MSBuildProjectName).deployproj" Condition="Exists('$(MSBuildProjectName).deployproj')"/>
 </Project>

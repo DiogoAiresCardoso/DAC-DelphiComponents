@@ -7,6 +7,7 @@ uses
   System.Skia,
   System.Types,
   System.UITypes,
+  DAC.Components.BoxGeometry,
   DAC.Components.DesignSystem.OpacityTokens;
 
 type
@@ -34,6 +35,7 @@ type
     FFillPaintCache: TDictionary<string, ISkPaint>;
     FFontCache: TDictionary<string, ISkFont>;
     FNativeTextSink: IDACNativeTextSink;
+    FTextFrames: TStack<IDACNativeTextSink>;
     FStrokePaintCache: TDictionary<string, ISkPaint>;
     function BuildFillPaintKey(const AColor: TAlphaColor; const AAlpha: Byte): string;
     function BuildFontKey(const AFamily: string; const ASize: Single; const ABold: Boolean): string;
@@ -57,6 +59,13 @@ type
     procedure StrokeRoundRect(const ACanvas: ISkCanvas; const ARect: TRectF;
       const AColor: TAlphaColor; const ARadius, AStrokeWidth: Single;
       const AAlpha: Byte = DACOpacityOpaque);
+    procedure FillContour(const ACanvas: ISkCanvas; const AShape: TDACContour;
+      const AColor: TAlphaColor; const AAlpha: Byte = DACOpacityOpaque);
+    procedure Border(const ACanvas: ISkCanvas; const ABox: TDACBoxGeometry;
+      const AColor: TAlphaColor; const AAlpha: Byte = DACOpacityOpaque);
+    procedure InnerBorder(const ACanvas: ISkCanvas; const ABounds: TRectF;
+      const AColor: TAlphaColor; const ARadius, AWidth: Single;
+      const AAlpha: Byte = DACOpacityOpaque);
     procedure DrawLine(const ACanvas: ISkCanvas; const AP1, AP2: TPointF;
       const AColor: TAlphaColor; const AWidth: Single = 1;
       const AAlpha: Byte = DACOpacityOpaque);
@@ -79,7 +88,14 @@ implementation
 uses
   System.Math,
   System.SysUtils,
+  DAC.Components.Skia.BoxFill,
+  DAC.Components.Skia.BoxBorder,
   DAC.Components.DesignSystem.Fonts;
+
+const
+  // Per renderer. A frame keeps any borrowed interface alive across a reset.
+  MaxPaintVariants = 128;
+  MaxFontVariants = 32;
 
 constructor TDACSkiaRenderer.Create;
 begin
@@ -91,6 +107,7 @@ end;
 
 destructor TDACSkiaRenderer.Destroy;
 begin
+  FTextFrames.Free;
   FStrokePaintCache.Free;
   FFontCache.Free;
   FFillPaintCache.Free;
@@ -103,16 +120,23 @@ begin
   Result := Format('fill|%s|%d', [IntToHex(AColor, 8), AAlpha]);
 end;
 
+function SingleKey(AValue: Single): string;
+var
+  LBits: Cardinal absolute AValue;
+begin
+  Result := IntToHex(LBits, 8);
+end;
+
 function TDACSkiaRenderer.BuildFontKey(const AFamily: string;
   const ASize: Single; const ABold: Boolean): string;
 begin
-  Result := Format('font|%s|%s|%s', [AFamily, FloatToStr(ASize), BoolToStr(ABold, True)]);
+  Result := Format('font|%s|%s|%s', [AFamily, SingleKey(ASize), BoolToStr(ABold, True)]);
 end;
 
 function TDACSkiaRenderer.BuildStrokePaintKey(const AColor: TAlphaColor;
   const AWidth: Single; const AAlpha: Byte): string;
 begin
-  Result := Format('stroke|%s|%s|%d', [IntToHex(AColor, 8), FloatToStr(AWidth), AAlpha]);
+  Result := Format('stroke|%s|%s|%d', [IntToHex(AColor, 8), SingleKey(AWidth), AAlpha]);
 end;
 
 function TDACSkiaRenderer.FitTextWithEllipsis(const AText: string;
@@ -154,12 +178,42 @@ procedure TDACSkiaRenderer.FillRoundRect(const ACanvas: ISkCanvas;
   const ARect: TRectF; const AColor: TAlphaColor; const ARadius: Single;
   const AAlpha: Byte);
 begin
-  if ACanvas = nil then
-    Exit;
-  if ARadius > 0 then
-    ACanvas.DrawRoundRect(ARect, ARadius, ARadius, GetFillPaint(AColor, AAlpha))
+  if (ACanvas = nil) or (AAlpha = 0) or (AColor shr 24 = 0) or
+    not DACValidBounds(ARect) then Exit;
+  TDACBoxFill.Draw(ACanvas, ARect, ARadius, GetFillPaint(AColor, AAlpha));
+end;
+
+procedure TDACSkiaRenderer.FillContour(const ACanvas: ISkCanvas;
+  const AShape: TDACContour; const AColor: TAlphaColor; const AAlpha: Byte);
+begin
+  if (AAlpha = 0) or AShape.Empty then Exit;
+  TDACBoxFill.DrawContour(ACanvas, AShape, GetFillPaint(AColor, AAlpha));
+end;
+
+procedure TDACSkiaRenderer.Border(const ACanvas: ISkCanvas;
+  const ABox: TDACBoxGeometry; const AColor: TAlphaColor; const AAlpha: Byte);
+begin
+  if not ABox.HasBorder or (AAlpha = 0) then Exit;
+  TDACBoxBorder.Draw(ACanvas, ABox, GetFillPaint(AColor, AAlpha));
+end;
+
+procedure TDACSkiaRenderer.InnerBorder(const ACanvas: ISkCanvas;
+  const ABounds: TRectF; const AColor: TAlphaColor; const ARadius, AWidth: Single;
+  const AAlpha: Byte);
+var
+  LPath: TRectF;
+begin
+  if (ACanvas = nil) or (AAlpha = 0) or not DACFinite(AWidth) or
+    not DACFinite(ARadius) or (AWidth <= 0) or not DACValidBounds(ABounds) then Exit;
+  { Existing DAC styles give the radius of the stroke centerline. Keep that
+    convention for ordinary frames. A consumed interior has no centerline. }
+  LPath := DACInset(ABounds, AWidth / 2);
+  if LPath.IsEmpty or (AWidth >= Min(ABounds.Width, ABounds.Height) / 2) then
+    TDACBoxBorder.Draw(ACanvas, TDACBoxGeometry.Prepare(
+      TDACContour.Round(ABounds, ARadius), RectF(AWidth, AWidth, AWidth, AWidth)),
+      GetFillPaint(AColor, AAlpha))
   else
-    ACanvas.DrawRect(ARect, GetFillPaint(AColor, AAlpha));
+    StrokeRoundRect(ACanvas, LPath, AColor, ARadius, AWidth, AAlpha);
 end;
 
 function TDACSkiaRenderer.GetFillPaint(const AColor: TAlphaColor;
@@ -180,6 +234,7 @@ begin
     LColorAlpha := Byte((Cardinal(AColor) shr 24) and $FF);
     Result.Alpha := Round((Integer(LColorAlpha) * Integer(AAlpha)) /
       DACOpacityOpaque);
+    if FFillPaintCache.Count >= MaxPaintVariants then FFillPaintCache.Clear;
     FFillPaintCache.Add(LKey, Result);
   end;
 end;
@@ -215,6 +270,7 @@ begin
     Result.Edging := TSkFontEdging.SubpixelAntiAlias;
     Result.Hinting := TSkFontHinting.Full;
     Result.ForceAutoHinting := False;
+    if FFontCache.Count >= MaxFontVariants then FFontCache.Clear;
     FFontCache.Add(LKey, Result);
   end;
 end;
@@ -235,6 +291,7 @@ begin
     LColorAlpha := Byte((Cardinal(AColor) shr 24) and $FF);
     Result.Alpha := Round((Integer(LColorAlpha) * Integer(AAlpha)) /
       DACOpacityOpaque);
+    if FStrokePaintCache.Count >= MaxPaintVariants then FStrokePaintCache.Clear;
     FStrokePaintCache.Add(LKey, Result);
   end;
 end;
@@ -255,37 +312,26 @@ end;
 
 function TDACSkiaRenderer.SnapRect(const ARect: TRectF;
   const AScale: Single): TRectF;
-var
-  LScale: Single;
 begin
-  LScale := AScale;
-  if LScale <= 0 then
-    LScale := 1;
-
-  Result := TRectF.Create(Round(ARect.Left * LScale) / LScale,
-    Round(ARect.Top * LScale) / LScale,
-    Round(ARect.Right * LScale) / LScale,
-    Round(ARect.Bottom * LScale) / LScale);
+  Result := DACSnapRect(ARect, AScale);
 end;
 
 procedure TDACSkiaRenderer.StrokeRoundRect(const ACanvas: ISkCanvas;
   const ARect: TRectF; const AColor: TAlphaColor; const ARadius,
   AStrokeWidth: Single; const AAlpha: Byte);
 begin
-  if ACanvas = nil then
-    Exit;
-  if ARadius > 0 then
-    ACanvas.DrawRoundRect(ARect, ARadius, ARadius, GetStrokePaint(AColor, AStrokeWidth, AAlpha))
-  else
-    ACanvas.DrawRect(ARect, GetStrokePaint(AColor, AStrokeWidth, AAlpha));
+  if (ACanvas = nil) or (AAlpha = 0) or not DACFinite(AStrokeWidth) or
+    (AStrokeWidth < 0) or not DACValidBounds(ARect) then Exit;
+  TDACBoxBorder.Stroke(ACanvas, ARect, ARadius, GetStrokePaint(AColor, AStrokeWidth, AAlpha));
 end;
 
 procedure TDACSkiaRenderer.DrawLine(const ACanvas: ISkCanvas;
   const AP1, AP2: TPointF; const AColor: TAlphaColor; const AWidth: Single;
   const AAlpha: Byte);
 begin
-  if ACanvas = nil then
-    Exit;
+  if (ACanvas = nil) or not DACFinite(AWidth) or (AWidth < 0) or
+    (AAlpha = 0) or not DACFinite(AP1.X) or not DACFinite(AP1.Y) or
+    not DACFinite(AP2.X) or not DACFinite(AP2.Y) then Exit;
   ACanvas.DrawLine(AP1, AP2, GetStrokePaint(AColor, AWidth, AAlpha));
 end;
 
@@ -299,22 +345,32 @@ end;
 
 procedure TDACSkiaRenderer.BeginNativeText(const ASink: IDACNativeTextSink);
 begin
+  if FTextFrames = nil then
+    FTextFrames := TStack<IDACNativeTextSink>.Create;
+  FTextFrames.Push(FNativeTextSink);
   FNativeTextSink := ASink;
-  if FNativeTextSink <> nil then
-    FNativeTextSink.BeginNativeTextFrame;
+  try
+    if ASink <> nil then ASink.BeginNativeTextFrame;
+  except
+    FNativeTextSink := FTextFrames.Pop;
+    raise;
+  end;
 end;
 
 procedure TDACSkiaRenderer.EndNativeText;
+var
+  LSink: IDACNativeTextSink;
 begin
-  if FNativeTextSink <> nil then
-    FNativeTextSink.EndNativeTextFrame;
-  FNativeTextSink := nil;
+  if (FTextFrames = nil) or (FTextFrames.Count = 0) then Exit;
+  LSink := FNativeTextSink;
+  FNativeTextSink := FTextFrames.Pop;
+  if LSink <> nil then LSink.EndNativeTextFrame;
 end;
 
 procedure TDACSkiaRenderer.Svg(const ACanvas: ISkCanvas;
   const AIcon: ISkSVGDOM; const ARect: TRectF);
 begin
-  if (ACanvas = nil) or (AIcon = nil) then
+  if (ACanvas = nil) or (AIcon = nil) or not DACValidBounds(ARect) then
     Exit;
 
   AIcon.SetContainerSize(TSizeF.Create(ARect.Width, ARect.Height));

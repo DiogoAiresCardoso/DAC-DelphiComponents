@@ -94,8 +94,6 @@ type
     FTabStopBeforeLoading: Boolean;
     FValidator: TDACFieldValidator;
     FVariant: TDACInputVariant;
-    function BorderAlpha: Byte;
-    function BorderColor: TAlphaColor;
     function ControlHeight: Integer;
     procedure CMEnabledChanged(var AMessage: TMessage); message CM_ENABLEDCHANGED;
     procedure CMParentColorChanged(var AMessage: TMessage); message CM_PARENTCOLORCHANGED;
@@ -252,6 +250,7 @@ type
 implementation
 
 uses
+  DAC.Components.Skia.BoxComposer,
   System.MaskUtils,
   System.Math,
   Winapi.Windows,
@@ -347,13 +346,7 @@ begin
 
   { This is only the non-windowed designer presenter. Runtime values remain
     in the real TMaskEdit, so caret, IME and accessibility are untouched. }
-  FDesignValueLabel := TLabel.Create(Self);
-  FDesignValueLabel.Parent := Self;
-  FDesignValueLabel.SetSubComponent(True);
-  FDesignValueLabel.AutoSize := False;
-  FDesignValueLabel.Transparent := True;
-  FDesignValueLabel.ParentFont := False;
-  FDesignValueLabel.Visible := False;
+  FDesignValueLabel := TDACFieldTextSupport.CreateValueLabel(Self);
 
   FFieldText := TDACFieldTextSupport.Create(Self, Self);
   FNativeLabel := FFieldText.CaptionLabel;
@@ -378,53 +371,6 @@ begin
   inherited;
 end;
 
-function TDACEdit.BorderAlpha: Byte;
-var
-  LTokens: TDACControlTokens;
-begin
-  LTokens := ResolvedTokens;
-  if FVariant = mivUnderlined then
-  begin
-    if FEdit.Focused or (FStatus <> mesNormal) then
-      Exit(LTokens.InputUnderlinedBorderAlphaFocus);
-    if FMouseInside then
-      Exit(LTokens.InputUnderlinedBorderAlphaHover);
-    Exit(LTokens.InputUnderlinedBorderAlphaNormal);
-  end;
-
-  if not Enabled or FLoading then
-    Result := LTokens.InputBorderAlphaDisabled
-  else if FEdit.Focused then
-    Result := LTokens.InputBorderAlphaFocus
-  else if FStatus <> mesNormal then
-    Result := LTokens.InputBorderAlphaStatus
-  else if FMouseInside then
-    Result := LTokens.InputBorderAlphaHover
-  else
-    Result := LTokens.InputBorderAlphaNormal;
-end;
-
-function TDACEdit.BorderColor: TAlphaColor;
-var
-  LTokens: TDACControlTokens;
-begin
-  LTokens := ResolvedTokens;
-  case FStatus of
-    mesSuccess:
-      Result := LTokens.InputSuccessBorder;
-    mesWarning:
-      Result := LTokens.InputWarningBorder;
-    mesDanger:
-      Result := LTokens.InputDangerBorder;
-  else
-    if FEdit.Focused then
-      Result := LTokens.InputFocus
-    else if FMouseInside then
-      Result := LTokens.InputBorderHover
-    else
-      Result := LTokens.InputBorder;
-  end;
-end;
 
 function TDACEdit.ControlHeight: Integer;
 var
@@ -774,36 +720,29 @@ var
   LBorder: TDACBorderStyle;
   LIconRect: TRectF;
   LIconStyle: TDACIconStyle;
-  LBorderRect: TRectF;
-  LControlBottom: Single;
+  LFrame: TDACBoxFrame;
   LRect: TRectF;
-  LSurface: TAlphaColor;
+  LChrome: TDACFieldChromeResult;
   LTokens: TDACControlTokens;
-  LTop: Single;
 begin
   if (ACanvas = nil) or (ADest.Width <= 0) or (ADest.Height <= 0) then
     Exit;
 
-  LTop := 0;
-  LControlBottom := Min(ADest.Height, ControlHeight);
   LTokens := ResolvedTokens;
-  LBorderRect := FRenderer.SnapRect(TRectF.Create(0, LTop, ADest.Width,
-    LControlBottom), 1);
-  LRect := LBorderRect;
-  LRect.Inflate(-LTokens.InputBorderInset, -LTokens.InputBorderInset);
-
-  LSurface := ResolvedInputSurfaceColor;
+  LFrame := TDACBoxFrame.Prepare(ADest.Width, Min(ADest.Height, ControlHeight),
+    LTokens.InputBorderInset);
+  LRect := LFrame.FillBounds;
+  LChrome := TDACFieldChromeResolver.ResolveEdit(ResolvedFieldState, LTokens,
+    FVariant = mivUnderlined);
   { The paint box owns only the chrome row.  Its transparent corners must
     reveal the real VCL parent surface, not a rectangular copy of the input
     background. }
   ACanvas.Clear(ParentSurfaceColor);
 
-  LBorder.Color := BorderColor;
+  LBorder.Color := LChrome.BorderColor;
   LBorder.Radius := FCornerRadius;
-  LBorder.Width := LTokens.InputBorderWidth;
-  if FEdit.Focused then
-    LBorder.Width := LTokens.InputFocusBorderWidth;
-  LBorder.Alpha := BorderAlpha;
+  LBorder.Width := LChrome.BorderWidth;
+  LBorder.Alpha := LChrome.BorderAlpha;
   if csDesigning in ComponentState then
   begin
     { A normal light-theme stroke intentionally has low contrast at runtime.
@@ -814,17 +753,17 @@ begin
   end;
   if FVariant = mivUnderlined then
   begin
-    FRenderer.StrokeRoundRect(ACanvas,
-      TRectF.Create(LRect.Left, LRect.Bottom - Pixels(Round(LTokens.InputUnderlineHeight)), LRect.Right,
-        LRect.Bottom), LBorder.Color, 0, LBorder.Width, LBorder.Alpha);
+    if (LBorder.Width > 0) and not LRect.IsEmpty then
+      FRenderer.StrokeRoundRect(ACanvas,
+        TRectF.Create(LRect.Left, LRect.Bottom - Pixels(Round(LTokens.InputUnderlineHeight)), LRect.Right,
+          LRect.Bottom), LBorder.Color, 0, LBorder.Width, LBorder.Alpha);
   end
   else
   begin
-    LBackground.Color := LSurface;
+    LBackground.Color := LChrome.BackgroundColor;
     LBackground.Radius := FCornerRadius;
-    LBackground.Alpha := LTokens.InputBackgroundAlpha;
-    FBackgroundPainter.Draw(ACanvas, LRect, LBackground);
-    FBorderPainter.Draw(ACanvas, LBorderRect, LBorder);
+    LBackground.Alpha := LChrome.BackgroundAlpha;
+    LFrame.Draw(ACanvas, FBackgroundPainter, FBorderPainter, LBackground, LBorder);
   end;
 
   if HasRightIcon then
@@ -833,10 +772,8 @@ begin
       LRect.Top + (LRect.Height - Pixels(Round(LTokens.InputIconSize))) / 2,
       ADest.Width - Pixels(Round(LTokens.InputIconRightInset)),
       LRect.Top + (LRect.Height + Pixels(Round(LTokens.InputIconSize))) / 2);
-    LIconStyle.Color := LTokens.InputIcon;
+    LIconStyle.Color := LChrome.IconColor;
     LIconStyle.Alpha := LTokens.InputIconAlpha;
-    if not Enabled or FLoading then
-      LIconStyle.Color := LTokens.InputIconDisabled;
 
     FIconPainter.Draw(ACanvas, LIconRect, RightIconKind, LIconStyle);
   end;

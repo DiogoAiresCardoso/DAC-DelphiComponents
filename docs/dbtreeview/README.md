@@ -36,20 +36,7 @@ demais componentes. Os novos fontes seguem as pastas `Source/Controls`,
 `Source/DesignSystem` e `Source/Skia`; o registro de classes fica no runtime,
 o registro de paleta no design-time e o hook localizado no registro central.
 
-Na raiz do checkout, execute:
-
-```powershell
-.\tools\test-dbtreeview.ps1 `
-  -BdsRoot 'C:\Program Files (x86)\Embarcadero\Studio\19.0' `
-  -SkiaRoot 'M:\Delphi Componentes\Skia4Delphi'
-```
-
-O script reconstrói as dependências Skia, os pacotes runtime, design-time e
-combinado, testes, exemplo e regressões aplicáveis. As saídas ficam em
-`Build/DBTreeView`, com logs por alvo. Os parâmetros `-SkipPackages` e
-`-SkipRegression` permitem uma execução dirigida; um resultado obtido com esses
-parâmetros não comprova os alvos omitidos. O checkout instalado do Skia e a
-configuração da IDE não são alterados pelo script.
+O [guia do Demo oficial](../../demo/README.md) descreve a compilação dos pacotes e a verificação integrada.
 
 Para usar a paleta, instale `DACSkiaComponentsDesign` depois de compilar o
 runtime; `TDACDBTreeView` aparece em **DAC Skia**. O pacote combinado continua
@@ -57,9 +44,7 @@ disponível para o fluxo já existente da biblioteca. Não instale simultaneamen
 as duas alternativas de registro na mesma IDE. Disponibilize as dependências
 runtime e `sk4d.dll` Win32 conforme a instalação Skia utilizada.
 
-O exemplo está em `demo-db-treeview/DACDBTreeViewDemo.dproj`. Seu dataset e os
-campos de apresentação são locais; abrir o exemplo não integra nem homologa uma
-tela do MaxxRural.
+O [exemplo oficial](../../demo/Demo.Dados.pas) monta as categorias em memória, com os campos `ID`, `PAI` e `NOME`.
 
 ## Propriedades e métodos
 
@@ -349,8 +334,4 @@ Veja [os resultados executados](validation.md).
 
 ## Uso na galeria oficial
 
-Abra o projeto `demo/Demo.dproj`. A página **DBTreeView**, também listada no
-menu lateral, contém o exemplo com busca, expansão, marcação e dataset local.
-O formulário de `demo-db-treeview` é compartilhado com essa página; o exemplo
-independente continua disponível. O script de testes também compila a demo
-oficial e atualiza `Build/Exe/Win32/Debug/Demo.exe`.
+Na página **Árvores** do [Demo oficial](../../demo/README.md), expanda e recolha os grupos e compare as duas árvores. A verificação integrada confere também a posição do registro após a pintura.

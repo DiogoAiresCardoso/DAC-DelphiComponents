@@ -61,6 +61,8 @@ type
     FBorderPainter: TDACSkiaBorderPainter;
     FCornerRadius: Integer;
     FIconKind: TDACIconKind;
+    FIconBounds: TRectF;
+    FPreparedIcon: ISkSVGDOM;
     FIconPainter: TDACSkiaIconPainter;
     FIconPosition: TDACButtonIconPosition;
     FIconSize: Integer;
@@ -195,6 +197,7 @@ type
 implementation
 
 uses
+  DAC.Components.Skia.BoxComposer,
   System.Math,
   System.SysUtils,
   Winapi.Windows,
@@ -624,7 +627,6 @@ end;
 procedure TDACButton.CMEnabledChanged(var AMessage: TMessage);
 begin
   inherited;
-  UpdateLabel;
   Redraw;
 end;
 
@@ -723,7 +725,6 @@ begin
   inherited;
   ApplyWindowRegion;
   UpdateZOrder;
-  UpdateLabel;
   Redraw;
 end;
 
@@ -757,7 +758,6 @@ begin
   ApplyWindowRegion;
   UpdatePaintBoxBounds;
   UpdateZOrder;
-  UpdateLabel;
   Redraw;
 end;
 
@@ -841,7 +841,6 @@ end;
 
 procedure TDACButton.InvalidateButton;
 begin
-  UpdateLabel;
   Redraw;
   Invalidate;
 end;
@@ -920,15 +919,11 @@ procedure TDACButton.PaintBoxDraw(Sender: TObject;
   const ACanvas: ISkCanvas; const ADest: TRectF; const AOpacity: Single);
 var
   LBackground: TDACBackgroundStyle;
-  LBackgroundRect: TRectF;
   LBorder: TDACBorderStyle;
-  LBorderRect: TRectF;
+  LFrame: TDACBoxFrame;
   LFocusRect: TRectF;
-  LIconRect: TRectF;
   LPalette: TButtonPalette;
   LScale: Single;
-  LStyle: TDACIconStyle;
-  LTextRect: TRectF;
   LTokens: TDACControlTokens;
 begin
   if (ACanvas = nil) or (ADest.Width <= 0) or (ADest.Height <= 0) then
@@ -938,35 +933,25 @@ begin
   LPalette := ButtonPalette(FKind, Enabled, FLoading, FMouseInside,
     FPressed, Focused, LTokens);
   LScale := LTokens.ButtonPainterSnapScale;
-  LBorderRect := FRenderer.SnapRect(TRectF.Create(0, 0, ADest.Width,
-    ADest.Height), LScale);
-  LBackgroundRect := LBorderRect;
-  LBackgroundRect.Inflate(-LTokens.ButtonPainterInset / LScale,
-    -LTokens.ButtonPainterInset / LScale);
+  if LScale <= 0 then LScale := 1;
+  LFrame := TDACBoxFrame.Prepare(ADest.Width, ADest.Height,
+    LTokens.ButtonPainterInset, LScale);
+  LBackground.Color := LPalette.Background;
+  LBackground.Radius := FCornerRadius;
+  LBackground.Alpha := LPalette.Alpha;
+  if LPalette.Background = LTokens.ButtonTransparent then LBackground.Alpha := 0;
+  LBorder.Color := LPalette.Border;
+  LBorder.Radius := FCornerRadius;
+  LBorder.Width := LTokens.ButtonBorderWidth;
+  LBorder.Alpha := LPalette.BorderAlpha;
 
   ACanvas.Clear(CanvasBackground(LTokens));
-
-  if LPalette.Background <> LTokens.ButtonTransparent then
-  begin
-    LBackground.Color := LPalette.Background;
-    LBackground.Radius := FCornerRadius;
-    LBackground.Alpha := LPalette.Alpha;
-    FBackgroundPainter.Draw(ACanvas, LBackgroundRect, LBackground);
-  end;
-
-  if LPalette.BorderAlpha > 0 then
-  begin
-    LBorder.Color := LPalette.Border;
-    LBorder.Radius := FCornerRadius;
-    LBorder.Width := LTokens.ButtonBorderWidth;
-    LBorder.Alpha := LPalette.BorderAlpha;
-    FBorderPainter.Draw(ACanvas, LBorderRect, LBorder);
-  end;
+  LFrame.Draw(ACanvas, FBackgroundPainter, FBorderPainter, LBackground, LBorder);
 
   if Focused and Enabled and not FLoading and
     (FKind in [mbkPrimary, mbkSecondary, mbkGhost]) then
   begin
-    LFocusRect := LBorderRect;
+    LFocusRect := LFrame.Bounds;
     LFocusRect.Inflate(-LTokens.InputFocusBorderWidth, -LTokens.InputFocusBorderWidth);
     if (LFocusRect.Width > LTokens.InputFocusBorderWidth) and
       (LFocusRect.Height > LTokens.InputFocusBorderWidth) then
@@ -989,12 +974,7 @@ begin
       LTokens.ButtonInputActionDivider, 0, LTokens.ButtonAlphaOpaque);
 
   if FShowIcon then
-  begin
-    CalculateContentLayout(ADest, LIconRect, LTextRect);
-    LStyle.Color := LPalette.Icon;
-    LStyle.Alpha := LPalette.Alpha;
-    FIconPainter.Draw(ACanvas, LIconRect, FIconKind, LStyle);
-  end;
+    FIconPainter.DrawPrepared(ACanvas, FIconBounds, FPreparedIcon);
 end;
 
 procedure TDACButton.PaintBoxMouseDown(Sender: TObject;
@@ -1069,7 +1049,6 @@ begin
   ApplyWindowRegion;
   UpdatePaintBoxBounds;
   UpdateZOrder;
-  UpdateLabel;
   Redraw;
 end;
 
@@ -1237,9 +1216,9 @@ end;
 
 procedure TDACButton.UpdateLabel;
 var
+  LStyle: TDACIconStyle;
   LPalette: TButtonPalette;
   LTokens: TDACControlTokens;
-  LIconRect: TRectF;
   LLabelLeft: Integer;
   LLabelWidth: Integer;
   LTextRect: TRectF;
@@ -1248,14 +1227,24 @@ begin
     (csDestroying in ComponentState) then
     Exit;
 
+  LTokens := ResolvedTokens;
+  LPalette := ButtonPalette(FKind, Enabled, FLoading, FMouseInside,
+    FPressed, Focused, LTokens);
+  if FShowIcon then
+  begin
+    CalculateContentLayout(TRectF.Create(0, 0, Width, Height), FIconBounds, LTextRect);
+    LStyle.Color := LPalette.Icon;
+    LStyle.Alpha := LPalette.Alpha;
+    FPreparedIcon := FIconPainter.Prepare(FIconKind, LStyle);
+  end
+  else
+    FPreparedIcon := nil;
+
   if FKind = mbkInputAction then
   begin
     FTextLabel.Visible := (not FShowIcon) and (Trim(Caption) <> '');
     if not FTextLabel.Visible then
       Exit;
-    LTokens := ResolvedTokens;
-    LPalette := ButtonPalette(FKind, Enabled, FLoading, FMouseInside,
-      FPressed, Focused, LTokens);
     FTextLabel.SetBounds(0, 0,
       Max(0, Width - Round(LTokens.ButtonInputActionCaptionRightInset)), Height);
     FTextLabel.Text := Caption;
@@ -1270,15 +1259,17 @@ begin
   end;
 
   FTextLabel.Visible := True;
-  LTokens := ResolvedTokens;
-  LPalette := ButtonPalette(FKind, Enabled, FLoading, FMouseInside,
-    FPressed, Focused, LTokens);
-  CalculateContentLayout(TRectF.Create(0, 0, Width, Height),
-    LIconRect, LTextRect);
-
-  LLabelLeft := Max(0, Round(LTextRect.Left));
-  LLabelWidth := Max(0, Round(LTextRect.Width));
-  LLabelWidth := Min(LLabelWidth, Width - LLabelLeft);
+  if FShowIcon then
+  begin
+    LLabelLeft := Max(0, Round(LTextRect.Left));
+    LLabelWidth := Min(Max(0, Round(LTextRect.Width)), Width - LLabelLeft);
+  end
+  else
+  begin
+    // Text-only buttons center their caption in the available padded area.
+    LLabelLeft := ContentPadding;
+    LLabelWidth := Max(0, Width - 2 * LLabelLeft);
+  end;
   FTextLabel.SetBounds(LLabelLeft, 0, LLabelWidth, Height);
   FTextLabel.Text := Caption;
   FTextLabel.FontFamily := CaptionFontFamily;

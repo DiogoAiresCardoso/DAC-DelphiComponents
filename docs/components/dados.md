@@ -67,7 +67,7 @@ end;
 arvore.ExpandAll;
 ```
 
-Declare `grupo: TDACTreeItem` da unit `DAC.Components.Controls.TreeView.Item`. Os itens são da árvore. Ao usar `DataObject` ou `LoadObjects<T>`, mantenha os objetos vivos enquanto a árvore estiver referenciando-os e limpe os itens antes de liberar a lista. [Carga de objetos, marcação e DFM](../treeview/README.md) · [Demo independente](../../demo-treeview/DACTreeViewDemo.dproj)
+Declare `grupo: TDACTreeItem` da unit `DAC.Components.Controls.TreeView.Item`. Os itens são da árvore. Ao usar `DataObject` ou `LoadObjects<T>`, mantenha os objetos vivos enquanto a árvore estiver referenciando-os e limpe os itens antes de liberar a lista. [Carga de objetos, marcação e DFM](../treeview/README.md) · [Demo oficial](../../demo/README.md)
 
 ## TDACDBTreeView
 
@@ -94,4 +94,4 @@ finally
 end;
 ```
 
-Declare `coluna: TDACDBTreeColumn` da unit `DAC.Components.Controls.DBTreeView.Column`. O exemplo pressupõe que as raízes tenham pai nulo. Verifique `LastError` ou trate `OnDataError` ao integrar a carga. Duplicatas, ciclos e pai ausente podem invalidar o catálogo. [API, raízes e marcação](../dbtreeview/README.md) · [Demo independente](../../demo-db-treeview/DACDBTreeViewDemo.dproj)
+Declare `coluna: TDACDBTreeColumn` da unit `DAC.Components.Controls.DBTreeView.Column`. O exemplo pressupõe que as raízes tenham pai nulo. Verifique `LastError` ou trate `OnDataError` ao integrar a carga. Duplicatas, ciclos e pai ausente podem invalidar o catálogo. [API, raízes e marcação](../dbtreeview/README.md) · [Demo oficial](../../demo/README.md)

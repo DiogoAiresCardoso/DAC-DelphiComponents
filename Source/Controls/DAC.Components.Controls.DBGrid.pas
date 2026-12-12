@@ -100,6 +100,7 @@ type
     FLayoutManager: TDACDBGridLayoutManager;
     FLayoutOptions: TDACDBGridLayoutOptions;
     FLoading: Boolean;
+    FPainting: Boolean;
     FNativeScrollMouseTracking: Boolean;
     FNativeScrollPaintActive: Boolean;
     FNativeScrollPaintPending: Boolean;
@@ -534,8 +535,8 @@ end;
 
 procedure TDACDBGrid.FinishColumnPaint(const Clip: TRect);
 begin
-  while FTextClips.Count < FTextItems.Count do FTextClips.Add(Clip);
   FSurfaceBuffer.Surface.Canvas.Restore;
+  while FTextClips.Count < FTextItems.Count do FTextClips.Add(Clip);
 end;
 
 procedure TDACDBGrid.SelectDisplayColumn(const Index: Integer);
@@ -826,140 +827,164 @@ begin
 end;
 
 procedure TDACDBGrid.DrawDataRows;
+type
+  TCellFrame = record
+    Bounds, Clip: TRect;
+    Alignment: TAlignment;
+    Text: string;
+    Hot, ShowFocus, CheckBox, Checked, HasBadge: Boolean;
+    Badge: TDACDBGridBadgeFrame;
+    Actions: TArray<TDACDBGridActionFrame>;
+  end;
+  TRowFrame = record
+    Bounds: TRect;
+    Selected: Boolean;
+    Cells: TArray<TCellFrame>;
+  end;
 var
-  LChecked: Boolean;
-  LColumn: TDACDBGridColumn;
-  LDataColumn: Integer;
-  LDataRow: Integer;
-  LField: TField;
-  LOldActiveRecord: Integer;
-  LRawColumn: Integer;
-  LRawRow: Integer;
-  LRect, Clip: TRect;
-  LSelected: Boolean;
-  LSelectionField: TField;
-  LText: string;
+  LRows: TArray<TRowFrame>;
   LTokens: TDACControlTokens;
-  LContext: TDACDBGridActionContext;
-  LActionViews: TArray<TDACDBGridActionView>;
-  LActionView: TDACDBGridActionView;
-  LAction: TDACDBGridAction;
-begin
-  if not DataLink.Active or (DataLink.DataSet = nil) or
-    (DataLink.RecordCount <= 0) then
-    Exit;
-  LTokens := TDACComponentStyle.ResolveForSurface(Self,
-    FThemeMode).Tokens.Controls;
-  LSelectionField := nil;
-  if FSelectionOptions.Enabled then
-    LSelectionField := DataLink.DataSet.FindField(FSelectionOptions.FieldName);
-  LOldActiveRecord := DataLink.ActiveRecord;
-  try
-    for LRawRow := FixedRows to RowCount - 1 do
+  LSelectionField: TField;
+  LOldActiveRecord, LRow, LPPI: Integer;
+  LEnabled, LFocused, LZebra: Boolean;
+  LCanvas: ISkCanvas;
+
+  procedure PrepareActions(var ACell: TCellFrame; AColumn: TDACDBGridColumn;
+    ARawRow: Integer);
+  var
+    LContext: TDACDBGridActionContext;
+    LViews: TArray<TDACDBGridActionView>;
+    LAction: TDACDBGridAction;
+    I: Integer;
+    LCurrent: Boolean;
+  begin
+    LContext := TDACDBGridActionContext.Capture(DataLink.DataSet,
+      FActionKeyFields, AColumn.EffectiveLayoutKey);
+    LViews := BuildActionViews(AColumn, ACell.Bounds, LContext);
+    SetLength(ACell.Actions, Length(LViews));
+    for I := 0 to High(LViews) do
     begin
-      LDataRow := LRawRow - FixedRows;
-      if LDataRow >= DataLink.RecordCount then
-        Break;
-      DataLink.ActiveRecord := LDataRow;
-      LSelected := FRowSelectionEnabled and (LRawRow = Row);
-      // The last scrollable column need not end at the fixed band. Paint the
-      // entire row first so selection, zebra and separators remain continuous.
-      LRect := CellRect(LeftCol, LRawRow);
-      LRect.Left := 0; LRect.Right := FullClientRect.Right;
-      FCellPainter.DrawRowBackground(FSurfaceBuffer.Surface.Canvas,
-        TRectF.Create(LRect), LDataRow, LSelected, Enabled and not FLoading,
-        FZebraEnabled, LTokens, EffectivePPI);
-      for LRawColumn := 0 to ColCount - 1 do
+      LAction := AColumn.Actions[LViews[I].ActionIndex];
+      LCurrent := FActionMode and (ARawRow = Row) and
+        (FFocusedActionId = LAction.ActionId) and
+        (FFocusedActionColumn = AColumn.EffectiveLayoutKey);
+      ACell.Actions[I] := TDACDBGridActionFrame.Prepare(LViews[I], LAction,
+        ACell.Hot and (FHotActionIndex = LViews[I].ActionIndex),
+        ((FPressedActionRow = ARawRow) and (FPressedActionId = LAction.ActionId) and
+        (FPressedActionColumn = AColumn.EffectiveLayoutKey)) or
+        (FActionKeyDown and LCurrent), LFocused and LCurrent);
+    end;
+  end;
+
+  procedure PrepareRow(var ARow: TRowFrame; ARawRow: Integer);
+  var
+    LColumn: TDACDBGridColumn;
+    LField: TField;
+    LRawColumn, LDataColumn, LCount: Integer;
+    LCell: TCellFrame;
+  begin
+    ARow.Selected := FRowSelectionEnabled and (ARawRow = Row);
+    ARow.Bounds := CellRect(LeftCol, ARawRow);
+    ARow.Bounds.Left := 0;
+    ARow.Bounds.Right := FullClientRect.Right;
+    LCount := 0;
+    for LRawColumn := 0 to ColCount - 1 do
+    begin
+      LCell := Default(TCellFrame);
+      LCell.Bounds := DisplayCellRect(LRawColumn, ARawRow);
+      if LCell.Bounds.IsEmpty or (LCell.Bounds.Right <= 0) or
+        (LCell.Bounds.Left >= Width) or (LCell.Bounds.Bottom <= 0) or
+        (LCell.Bounds.Top >= Height) then Continue;
+      LCell.Clip := ColumnClip(LRawColumn);
+      if not IntersectRect(LCell.Clip, LCell.Clip, LCell.Bounds) then Continue;
+      LCell.Hot := FHoverEnabled and SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, ARawRow));
+      LCell.CheckBox := FSelectionOptions.Enabled and (LRawColumn = 0);
+      if LCell.CheckBox then
       begin
-        LRect := DisplayCellRect(LRawColumn, LRawRow);
-        if LRect.IsEmpty or (LRect.Right <= 0) or (LRect.Left >= Width) or
-          (LRect.Bottom <= 0) or (LRect.Top >= Height) then
-          Continue;
-        Clip := ColumnClip(LRawColumn);
-        if not IntersectRect(Clip, Clip, LRect) then Continue;
-        FSurfaceBuffer.Surface.Canvas.Save;
-        FSurfaceBuffer.Surface.Canvas.ClipRect(TRectF.Create(Clip));
-        try
-        if FSelectionOptions.Enabled and (LRawColumn = 0) then
-        begin
-          LChecked := (LSelectionField is TBooleanField) and
-            TBooleanField(LSelectionField).AsBoolean;
-          FCellPainter.Draw(FSurfaceBuffer.Surface.Canvas,
-            TRectF.Create(LRect), '', taCenter, LDataRow, LSelected,
-            FHoverEnabled and SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, LRawRow)), Enabled and not FLoading,
-            True, LChecked, False, FZebraEnabled, LTokens, FTextItems, EffectivePPI);
-          Continue;
-        end;
+        LCell.Alignment := taCenter;
+        LCell.Checked := (LSelectionField is TBooleanField) and
+          TBooleanField(LSelectionField).AsBoolean;
+      end
+      else
+      begin
         LDataColumn := RawToDataColumn(LRawColumn);
-        if (LDataColumn < 0) or (LDataColumn >= GetColumns.Count) then
-          Continue;
+        if (LDataColumn < 0) or (LDataColumn >= GetColumns.Count) then Continue;
         LColumn := GetColumns[LDataColumn];
+        LCell.Alignment := LColumn.Alignment;
         LField := LColumn.Field;
-        LText := TDACDBGridFieldTextResolver.Resolve(LField);
+        LCell.Text := TDACDBGridFieldTextResolver.Resolve(LField);
         if LColumn.Actions.Count > 0 then
         begin
-          FCellPainter.Draw(FSurfaceBuffer.Surface.Canvas,
-            TRectF.Create(LRect), '', LColumn.Alignment, LDataRow, LSelected,
-            FHoverEnabled and SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, LRawRow)), Enabled and not FLoading,
-            False, False, False, FZebraEnabled, LTokens, FTextItems, EffectivePPI);
-          LContext := TDACDBGridActionContext.Capture(DataLink.DataSet,
-            FActionKeyFields, LColumn.EffectiveLayoutKey);
-          LActionViews := BuildActionViews(LColumn, LRect, LContext);
-          for LActionView in LActionViews do
-          begin
-            LAction := LColumn.Actions[LActionView.ActionIndex];
-            FActionPainter.Draw(FSurfaceBuffer.Surface.Canvas, LActionView, LAction,
-              FHoverEnabled and SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, LRawRow)) and
-                (FHotActionIndex = LActionView.ActionIndex),
-              ((FPressedActionRow = LRawRow) and (FPressedActionId = LAction.ActionId) and
-                (FPressedActionColumn = LColumn.EffectiveLayoutKey)) or
-                (FActionKeyDown and FActionMode and (LRawRow = Row) and
-                (FFocusedActionId = LAction.ActionId) and
-                (FFocusedActionColumn = LColumn.EffectiveLayoutKey)),
-              Focused and FActionMode and (LRawRow = Row) and
-                (FFocusedActionId = LAction.ActionId) and
-                (FFocusedActionColumn = LColumn.EffectiveLayoutKey),
-              EffectivePPI, LTokens, FTextItems);
-          end;
+          LCell.Text := '';
+          PrepareActions(LCell, LColumn, ARawRow);
         end
         else if (LColumn.BadgeMode <> dbmNone) and (LField <> nil) then
         begin
-          FCellPainter.Draw(FSurfaceBuffer.Surface.Canvas,
-            TRectF.Create(LRect), '', LColumn.Alignment, LDataRow, LSelected,
-            FHoverEnabled and SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, LRawRow)), Enabled and not FLoading,
-            False, False, False, FZebraEnabled, LTokens, FTextItems, EffectivePPI);
-          if not FBadgePainter.Draw(FSurfaceBuffer.Surface.Canvas,
-            Canvas.Handle, EffectivePPI, TRectF.Create(LRect), LColumn,
-            LField, LTokens, FTextItems) then
-            FCellPainter.Draw(FSurfaceBuffer.Surface.Canvas,
-              TRectF.Create(LRect), LText, LColumn.Alignment, LDataRow,
-              LSelected, FHoverEnabled and SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, LRawRow)),
-              Enabled and not FLoading, False, False, False,
-              FZebraEnabled, LTokens, FTextItems, EffectivePPI);
-        end
-        else
-          FCellPainter.Draw(FSurfaceBuffer.Surface.Canvas,
-            TRectF.Create(LRect), LText, LColumn.Alignment, LDataRow,
-            LSelected, FHoverEnabled and SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, LRawRow)),
-            Enabled and not FLoading, False, False, False,
-            FZebraEnabled, LTokens, FTextItems, EffectivePPI);
-        if Focused and LColumn.AllowFocus and not FActionMode and (LRawColumn = Col) and (LRawRow = Row) then
-          FCellPainter.DrawFocus(FSurfaceBuffer.Surface.Canvas, TRectF.Create(LRect),
-            LTokens, EffectivePPI);
-        finally FinishColumnPaint(Clip); end;
+          LCell.HasBadge := FBadgePainter.Prepare(Canvas.Handle, LPPI,
+            TRectF.Create(LCell.Bounds), LColumn, LField, LTokens, LCell.Badge);
+          if LCell.HasBadge then LCell.Text := '';
+        end;
+        LCell.ShowFocus := LFocused and LColumn.AllowFocus and not FActionMode and
+          (LRawColumn = Col) and (ARawRow = Row);
       end;
-      if LSelected then
+      if LCount = Length(ARow.Cells) then SetLength(ARow.Cells, LCount + 8);
+      ARow.Cells[LCount] := LCell;
+      Inc(LCount);
+    end;
+    SetLength(ARow.Cells, LCount);
+  end;
+
+  procedure DrawRow(const ARow: TRowFrame; AIndex: Integer);
+  var
+    I, J: Integer;
+  begin
+    FCellPainter.DrawRowBackground(LCanvas, TRectF.Create(ARow.Bounds),
+      AIndex, ARow.Selected, LEnabled, LZebra, LTokens, LPPI);
+    for I := 0 to High(ARow.Cells) do
+      with ARow.Cells[I] do
       begin
-        // The row marker belongs to the grid edge, independent of raw column 0.
-        LRect := CellRect(LeftCol, LRawRow);
-        LRect.Left := 0; LRect.Right := FullClientRect.Right;
-        FCellPainter.DrawRowMarker(FSurfaceBuffer.Surface.Canvas,
-          TRectF.Create(LRect), LTokens, EffectivePPI);
+        LCanvas.Save;
+        try
+          LCanvas.ClipRect(TRectF.Create(Clip));
+          FCellPainter.Draw(LCanvas, TRectF.Create(Bounds), Text, Alignment, AIndex,
+            ARow.Selected, Hot, LEnabled, CheckBox, Checked, False, LZebra,
+            LTokens, FTextItems, LPPI);
+          if HasBadge then FBadgePainter.DrawPrepared(LCanvas, Badge, FTextItems);
+          for J := 0 to High(Actions) do
+            FActionPainter.DrawPrepared(LCanvas, Actions[J], LPPI, LTokens, FTextItems);
+          if ShowFocus then FCellPainter.DrawFocus(LCanvas, TRectF.Create(Bounds), LTokens, LPPI);
+        finally
+          FinishColumnPaint(Clip);
+        end;
       end;
+    if ARow.Selected then
+      FCellPainter.DrawRowMarker(LCanvas, TRectF.Create(ARow.Bounds), LTokens, LPPI);
+  end;
+
+begin
+  if not DataLink.Active or (DataLink.DataSet = nil) or (DataLink.RecordCount <= 0) then Exit;
+  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+  LPPI := EffectivePPI;
+  LEnabled := Enabled and not FLoading;
+  LFocused := Focused;
+  LZebra := FZebraEnabled;
+  LSelectionField := nil;
+  if FSelectionOptions.Enabled then
+    LSelectionField := DataLink.DataSet.FindField(FSelectionOptions.FieldName);
+  SetLength(LRows, Max(0, Min(RowCount - FixedRows, DataLink.RecordCount)));
+  LOldActiveRecord := DataLink.ActiveRecord;
+  try
+    for LRow := 0 to High(LRows) do
+    begin
+      DataLink.ActiveRecord := LRow;
+      PrepareRow(LRows[LRow], FixedRows + LRow);
     end;
   finally
     DataLink.ActiveRecord := LOldActiveRecord;
   end;
+  // No cursor, field or action notification survives into the drawing pass.
+  LCanvas := FSurfaceBuffer.Surface.Canvas;
+  for LRow := 0 to High(LRows) do DrawRow(LRows[LRow], LRow);
 end;
 
 procedure TDACDBGrid.DrawHeaders;
@@ -985,31 +1010,33 @@ begin
     Clip := ColumnClip(LRawColumn);
     if not IntersectRect(Clip, Clip, LRect) then Continue;
     FSurfaceBuffer.Surface.Canvas.Save;
-    FSurfaceBuffer.Surface.Canvas.ClipRect(TRectF.Create(Clip));
     try
-    if FSelectionOptions.Enabled and (LRawColumn = 0) then
-    begin
+      FSurfaceBuffer.Surface.Canvas.ClipRect(TRectF.Create(Clip));
+      if FSelectionOptions.Enabled and (LRawColumn = 0) then
+      begin
+        FHeaderPainter.Draw(FSurfaceBuffer.Surface.Canvas, TRectF.Create(LRect),
+          '', taCenter, SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, 0)),
+          FPressedTitleColumn = LRawColumn, True, FSelectionState, dgsNone,
+          LTokens, FTextItems, EffectivePPI);
+        Continue;
+      end;
+      LDataColumn := RawToDataColumn(LRawColumn);
+      if (LDataColumn < 0) or (LDataColumn >= GetColumns.Count) then
+        Continue;
+      LColumn := GetColumns[LDataColumn];
+      LCaption := LColumn.Title.Caption;
+      LAlignment := LColumn.Title.Alignment;
+      LDirection := dgsNone;
+      if SameText(FSortController.Key, LColumn.EffectiveLayoutKey) then
+        LDirection := FSortController.Direction;
       FHeaderPainter.Draw(FSurfaceBuffer.Surface.Canvas, TRectF.Create(LRect),
-        '', taCenter, SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, 0)),
-        FPressedTitleColumn = LRawColumn, True, FSelectionState, dgsNone,
+        LCaption, LAlignment,
+        SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, 0)),
+        FPressedTitleColumn = LRawColumn, False, dgssUnchecked, LDirection,
         LTokens, FTextItems, EffectivePPI);
-      Continue;
+    finally
+      FinishColumnPaint(Clip);
     end;
-    LDataColumn := RawToDataColumn(LRawColumn);
-    if (LDataColumn < 0) or (LDataColumn >= GetColumns.Count) then
-      Continue;
-    LColumn := GetColumns[LDataColumn];
-    LCaption := LColumn.Title.Caption;
-    LAlignment := LColumn.Title.Alignment;
-    LDirection := dgsNone;
-    if SameText(FSortController.Key, LColumn.EffectiveLayoutKey) then
-      LDirection := FSortController.Direction;
-    FHeaderPainter.Draw(FSurfaceBuffer.Surface.Canvas, TRectF.Create(LRect),
-      LCaption, LAlignment,
-      SameGridCoord(FHotCell, MakeGridCoord(LRawColumn, 0)),
-      FPressedTitleColumn = LRawColumn, False, dgssUnchecked, LDirection,
-      LTokens, FTextItems, EffectivePPI);
-    finally FinishColumnPaint(Clip); end;
   end;
 end;
 
@@ -1963,32 +1990,36 @@ var
   LRadius: Single;
   LTokens: TDACControlTokens;
 begin
-  if (Width <= 0) or (Height <= 0) then
-    Exit;
-  FSurfaceBuffer.EnsureSize(Width, Height);
-  FTextItems.Clear;
-  FTextClips.Clear;
-  LTokens := TDACComponentStyle.ResolveForSurface(Self,
-    FThemeMode).Tokens.Controls;
-  LBounds := TRectF.Create(0, 0, Width, Height);
-  LRadius := Pixels(Round(LTokens.DataGridRadius));
-  LParentSurface := TDACComponentColors.ResolveParentSurface(Self);
-  FFramePainter.DrawBackground(FSurfaceBuffer.Surface.Canvas, LBounds,
-    EffectiveHeaderHeight, LRadius, LTokens, LParentSurface);
-  DrawHeaders;
-  LHasRows := DataLink.Active and (DataLink.DataSet <> nil) and
-    (DataLink.RecordCount > 0);
-  if FLoading or not LHasRows then
-    FFramePainter.DrawState(FSurfaceBuffer.Surface.Canvas, TRectF.Create(ScrollableRect),
-      EffectiveHeaderHeight, FLoading, FEmptyText, LTokens, FTextItems)
-  else
-    DrawDataRows;
-  while FTextClips.Count < FTextItems.Count do FTextClips.Add(ScrollableRect);
-  FFramePainter.DrawBorder(FSurfaceBuffer.Surface.Canvas, LBounds, LRadius,
-    LTokens);
-  DACDrawDBGridTextItems(FSurfaceBuffer.BeginNativeText,
-    TDACComponentStyle.FontFamily, EffectivePPI, FTextItems, FTextClips);
-  FSurfaceBuffer.Present(Canvas.Handle);
+  if FPainting or (Width <= 0) or (Height <= 0) then Exit;
+  FPainting := True;
+  try
+    FSurfaceBuffer.EnsureSize(Width, Height);
+    FTextItems.Clear;
+    FTextClips.Clear;
+    LTokens := TDACComponentStyle.ResolveForSurface(Self,
+      FThemeMode).Tokens.Controls;
+    LBounds := TRectF.Create(0, 0, Width, Height);
+    LRadius := Pixels(Round(LTokens.DataGridRadius));
+    LParentSurface := TDACComponentColors.ResolveParentSurface(Self);
+    FFramePainter.DrawBackground(FSurfaceBuffer.Surface.Canvas, LBounds,
+      EffectiveHeaderHeight, LRadius, LTokens, LParentSurface);
+    DrawHeaders;
+    LHasRows := DataLink.Active and (DataLink.DataSet <> nil) and
+      (DataLink.RecordCount > 0);
+    if FLoading or not LHasRows then
+      FFramePainter.DrawState(FSurfaceBuffer.Surface.Canvas, TRectF.Create(ScrollableRect),
+        EffectiveHeaderHeight, FLoading, FEmptyText, LTokens, FTextItems)
+    else
+      DrawDataRows;
+    while FTextClips.Count < FTextItems.Count do FTextClips.Add(ScrollableRect);
+    FFramePainter.DrawBorder(FSurfaceBuffer.Surface.Canvas, LBounds, LRadius,
+      LTokens);
+    DACDrawDBGridTextItems(FSurfaceBuffer.BeginNativeText,
+      TDACComponentStyle.FontFamily, EffectivePPI, FTextItems, FTextClips);
+    FSurfaceBuffer.Present(Canvas.Handle);
+  finally
+    FPainting := False;
+  end;
 end;
 
 function TDACDBGrid.Pixels(const AValue: Integer): Integer;

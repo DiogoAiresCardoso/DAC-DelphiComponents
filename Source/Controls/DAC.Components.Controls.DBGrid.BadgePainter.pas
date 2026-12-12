@@ -17,6 +17,13 @@ uses
   DAC.Components.Skia.Renderer;
 
 type
+  TDACDBGridBadgeFrame = record
+    Bounds: TRectF;
+    Radius, BorderWidth: Single;
+    Background, Border: TAlphaColor;
+    TextItem: TDACDBGridTextItem;
+  end;
+
   TDACDBGridBadgePainter = class
   private
     FRenderer: TDACSkiaRenderer;
@@ -27,6 +34,11 @@ type
   public
     constructor Create;
     destructor Destroy; override;
+    function Prepare(const ATextDC: HDC; const APPI: Integer; const ARect: TRectF;
+      AColumn: TDACDBGridColumn; AField: TField; const ATokens: TDACControlTokens;
+      out AFrame: TDACDBGridBadgeFrame): Boolean;
+    procedure DrawPrepared(const ACanvas: ISkCanvas; const AFrame: TDACDBGridBadgeFrame;
+      const ATextItems: TList<TDACDBGridTextItem>);
     function Draw(const ACanvas: ISkCanvas; const ATextDC: HDC;
       const APPI: Integer; const ARect: TRectF; AColumn: TDACDBGridColumn;
       AField: TField;
@@ -59,6 +71,25 @@ function TDACDBGridBadgePainter.Draw(const ACanvas: ISkCanvas;
   const ATextDC: HDC; const APPI: Integer; const ARect: TRectF;
   AColumn: TDACDBGridColumn; AField: TField; const ATokens: TDACControlTokens;
   const ATextItems: TList<TDACDBGridTextItem>): Boolean;
+var
+  LFrame: TDACDBGridBadgeFrame;
+begin
+  Result := Prepare(ATextDC, APPI, ARect, AColumn, AField, ATokens, LFrame);
+  if Result then DrawPrepared(ACanvas, LFrame, ATextItems);
+end;
+
+procedure TDACDBGridBadgePainter.DrawPrepared(const ACanvas: ISkCanvas;
+  const AFrame: TDACDBGridBadgeFrame; const ATextItems: TList<TDACDBGridTextItem>);
+begin
+  FRenderer.FillRoundRect(ACanvas, AFrame.Bounds, AFrame.Background, AFrame.Radius);
+  FRenderer.StrokeRoundRect(ACanvas, AFrame.Bounds, AFrame.Border,
+    AFrame.Radius, AFrame.BorderWidth);
+  ATextItems.Add(AFrame.TextItem);
+end;
+
+function TDACDBGridBadgePainter.Prepare(const ATextDC: HDC; const APPI: Integer;
+  const ARect: TRectF; AColumn: TDACDBGridColumn; AField: TField;
+  const ATokens: TDACControlTokens; out AFrame: TDACDBGridBadgeFrame): Boolean;
 var
   LAppearance: TDACBadgeAppearance;
   LAvailableHeight: Single;
@@ -163,11 +194,12 @@ begin
   LRadius := Min(MulDiv(Round(ATokens.BadgeRadius), LPPI, 96),
     LBadgeRect.Height / 2);
   LBorderWidth := Max(1, MulDiv(1, LPPI, 96));
-  FRenderer.FillRoundRect(ACanvas, LBadgeRect, LBackground,
-    LRadius);
-  FRenderer.StrokeRoundRect(ACanvas, LBadgeRect, LBorder,
-    LRadius, LBorderWidth);
-
+  AFrame.Bounds := LBadgeRect;
+  AFrame.Background := LBackground;
+  AFrame.Border := LBorder;
+  AFrame.BorderWidth := LBorderWidth;
+  AFrame.Radius := LRadius;
+  LTextItem := Default(TDACDBGridTextItem);
   LTextItem.Text := LCaption;
   LTextItem.Bounds := Rect(Round(LBadgeRect.Left + LTextInset),
     Round(LBadgeRect.Top), Round(LBadgeRect.Right - LTextInset),
@@ -177,7 +209,7 @@ begin
   LTextItem.Bold := True;
   LTextItem.Alignment := taCenter;
   LTextItem.Ellipsis := True;
-  ATextItems.Add(LTextItem);
+  AFrame.TextItem := LTextItem;
   Result := True;
 end;
 

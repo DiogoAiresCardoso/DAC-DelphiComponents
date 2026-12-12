@@ -11,14 +11,11 @@
 | [Options](../../../Source/Controls/DAC.Components.Charts.Options.pas) | Árvore JSON, TPersistent, coleções e escrita transacional | `TDACChartOptionStore.Write`, `TDACChartOptions.SetJSON/Clone`; validação delegada a Types |
 | [Engine](../../../Source/Skia/DAC.Components.Charts.Engine.pas) | Normalização dos dados, escalas, layout, pintura, marcas e hit-test | `LoadData`, `Render`, `Coord`, `DrawSeries`, `DrawPie`, `Text`, `HitTest` |
 | [Surface](../../../Source/Skia/DAC.Components.Charts.Surface.pas) | Memória e integração Skia/GDI | `SetSize`, `Flush`, `OpaqueRect`, `Present`, `Release` |
-| [Adapter do demo](../../../demo-charts/DACChartsDemo.ClientDataSetAdapter.pas) | Cursor independente TClientDataSet | `Supports`, `CreateReadCursor`, initialization/finalization |
-| [Formulário](../../../demo-charts/DACChartsDemo.Main.pas) | Cenários e comandos usando a API pública | `BuildGallery`, `RunAutomatic`, `RunStress` |
-| [Startup do demo](../../../demo-charts/DACChartsDemo.Startup.pas) | Pré-carga da DLL local antes de Skia; diagnóstico fatal | `PrepareRuntime`, `ReportDemoFailure`, initialization |
+| [Galeria](../../../demo/Demo.Principal.dfm) | Exemplos com dados das séries no DFM | `OverviewSeries`, `DeliveryChart`, página Gráficos |
+| [Integração](../../../demo/Demo.Principal.pas) | Cores dos gráficos conforme a superfície e o tema DAC | `ApplyTheme` |
+| [Validação integrada](../../../demo/Demo.ValidacaoSkia.pas) | Marcas, geometria e quatro implementações de `IDACChartPainter` | `ValidarGaleria` |
 
-O demo inclui `MidasLib` estaticamente para não depender de MIDAS registrado no
-Windows. Seus três DPRs usam Startup antes de Main. `HandleCreateException` deixa
-o erro subir ao ponto de entrada, impedindo formulário parcial. Esse comportamento
-é exclusivo do executável de demonstração, não um handler global da suíte.
+O [Demo oficial](../../../demo/README.md) inclui `MidasLib`. O projeto copia a DLL de Skia para o diretório do executável.
 
 O código atual separa o host, as opções e a superfície, mas dados/escalas/layout/
 pintura/interação ainda convivem na mesma unit Engine. A separação conceitual do

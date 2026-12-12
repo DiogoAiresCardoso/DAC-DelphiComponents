@@ -1286,8 +1286,9 @@ begin
   AValue.SelectorCheckRadius := 4;
   AValue.SelectorCheckInset := 2;
   AValue.SelectorTextOffset := 28;
-  AValue.SelectorTextBaselineOffset := 4;
-  AValue.SelectorTextSize := 10.5;
+  // The native text overlay accepts pixel heights (10.5 pt at 96 PPI).
+  AValue.SelectorTextBaselineOffset := 3;
+  AValue.SelectorTextSize := 14;
   AValue.SelectorStrokeWidth := 1;
   AValue.SelectorCheckedBorderWidth := 1.5;
   AValue.SelectorDisabledAlpha := 120;

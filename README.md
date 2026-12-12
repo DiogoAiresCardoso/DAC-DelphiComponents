@@ -6,7 +6,9 @@ Suíte de componentes Delphi VCL com superfícies Skia4Delphi e temas claro e es
 
 Consulte o [guia de instalação no RAD Studio](docs/components/instalacao.md) para configurar o Skia4Delphi, instalar a paleta **DAC Skia** e criar o primeiro controle. Abra [DemoComponentes.groupproj](demo/DemoComponentes.groupproj) e execute o projeto `Demo` para explorar os exemplos e alternar o tema.
 
-Há demos independentes de [gráficos](demo-charts/DACChartsDemo.dproj), [TreeView](demo-treeview/DACTreeViewDemo.dproj), [DBTreeView](demo-db-treeview/DACDBTreeViewDemo.dproj) e [Backdrop](demo-backdrop/DACBackdropDemo.dproj).
+O [Demo oficial](demo/README.md) reúne os 32 componentes da paleta em 11 páginas. Os exemplos usam os próprios controles DAC, com dados locais, temas claro e escuro e verificação integrada. Para recompilar e conferir a galeria, execute `./tools/build-oficial.ps1 -Validar` no PowerShell.
+
+Consulte o [relatório de migração do motor Skia](docs/arquitetura/migracao-skia.md) para conferir as mudanças, a validação e as pendências de cada família.
 
 ## Catálogo de componentes
 
@@ -95,5 +97,5 @@ Skia4Delphi é a dependência visual da suíte. O pacote de design-time usa o ru
 
 ## Referências de manutenção
 
-- [Manual técnico de gráficos](docs/charts/README.md) · [Demo](demo-charts/README.md) · [Evidências visuais](docs/charts/evidence/2026-09-22/README.md) · [Consolidação da API tipada](docs/charts/consolidation-2026-09-23.md)
+- [Manual técnico de gráficos](docs/charts/README.md) · [Demo oficial](demo/README.md) · [Evidências visuais](docs/charts/evidence/2026-09-22/README.md) · [Consolidação da API tipada](docs/charts/consolidation-2026-09-23.md)
 - [Validação declarativa dos campos](docs/inputs/README.md) · [Ícones da suíte](docs/icons/README.md)

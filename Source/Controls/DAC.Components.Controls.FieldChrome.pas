@@ -1,15 +1,8 @@
 unit DAC.Components.Controls.FieldChrome;
 
-{ Responsabilidade: classe base unificada para todos os controles de campo
-  de formulario que possuem chrome Skia + editor nativo + labels de texto.
-
-  O TDACDateTimePicker herda diretamente de TDACEdit para compartilhar o
-  editor, o chrome e o ciclo de foco canônicos. Os demais campos compostos
-  podem reutilizar este contrato quando não forem especializações de TDACEdit.
-
-  SOLID: SRP — esta classe gerencia apenas o chrome (fundo + borda + labels).
-  A logica de editor (input, mask, dropdown) fica nos descendentes.
-  DRY — elimina a duplicacao de Redraw/SetBounds/WMEraseBkgnd entre controles. }
+{ Optional base for native editors with a Skia frame. Existing Edit, Memo
+  and ComboBox descendants retain their original inheritance and streaming.
+  The default paint event delegates to DrawChrome and restores canvas state. }
 
 interface
 
@@ -45,6 +38,8 @@ type
     FPaintBox: TSkPaintBox;
     FRenderer: TDACSkiaRenderer;
     FThemeMode: TDACThemeMode;
+    procedure PaintBoxDraw(Sender: TObject; const ACanvas: ISkCanvas;
+      const ADest: TRectF; const AOpacity: Single);
     procedure SetThemeMode(const AValue: TDACThemeMode);
     procedure ThemeChanged(Sender: TObject);
     procedure CMParentColorChanged(var AMessage: TMessage); message CM_PARENTCOLORCHANGED;
@@ -96,6 +91,7 @@ uses
 constructor TDACCustomFieldChrome.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
+  StyleElements := [];
   ControlStyle := ControlStyle + [csOpaque];
   TabStop := True;
   FThemeMode := dtmInherit;
@@ -105,8 +101,10 @@ begin
   FIconPainter := TDACSkiaIconPainter.Create(FRenderer);
   FFieldText := TDACFieldTextSupport.Create(Self, Self);
   FPaintBox := TSkPaintBox.Create(Self);
+  FPaintBox.StyleElements := [];
   FPaintBox.Parent := Self;
   FPaintBox.Align := alNone;
+  FPaintBox.OnDraw := PaintBoxDraw;
   TDACThemeManager.RegisterListener(Self, ThemeChanged);
 end;
 
@@ -120,6 +118,18 @@ begin
   FBackgroundPainter.Free;
   FRenderer.Free;
   inherited;
+end;
+
+procedure TDACCustomFieldChrome.PaintBoxDraw(Sender: TObject; const ACanvas: ISkCanvas;
+  const ADest: TRectF; const AOpacity: Single);
+begin
+  if (ACanvas = nil) or ADest.IsEmpty then Exit;
+  ACanvas.Save;
+  try
+    DrawChrome(ACanvas, ADest);
+  finally
+    ACanvas.Restore;
+  end;
 end;
 
 procedure TDACCustomFieldChrome.ApplyTheme;

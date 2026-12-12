@@ -326,7 +326,6 @@ var
   LIconStyle: TDACIconStyle;
   LKnobCenter: TPointF;
   LRadioRadius: Single;
-  LScale: Single;
   LSurface: TAlphaColor;
   LTextColor: TAlphaColor;
   LTextLeft: Single;
@@ -347,7 +346,6 @@ begin
   LSurface := ParentSurfaceColor;
   LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
   LChrome := TDACFieldChromeResolver.Resolve(ResolvedFieldState, LTokens);
-  LScale := LTokens.BorderWidth;
   ACanvas.Clear(LSurface);
 
   LTextColor := LChrome.TextColor;
@@ -358,7 +356,7 @@ begin
         LTrackRect := FRenderer.SnapRect(TRectF.Create(0,
           (ADest.Height - Pixels(Round(LTokens.SelectorToggleHeight))) / 2,
           Pixels(Round(LTokens.SelectorToggleWidth)),
-          (ADest.Height + Pixels(Round(LTokens.SelectorToggleHeight))) / 2), LScale);
+          (ADest.Height + Pixels(Round(LTokens.SelectorToggleHeight))) / 2), 1);
         LFill := LTokens.SelectorTrack;
         if FChecked then
           LFill := LTokens.Success;

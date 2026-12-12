@@ -237,7 +237,6 @@ var
   LProgressRect: TRectF;
   LRadius: Single;
   LRect: TRectF;
-  LScale: Single;
   LStrokeWidth: Single;
   LText: string;
   LTrackRect: TRectF;
@@ -250,7 +249,6 @@ begin
   try
 
   LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
-  LScale := LTokens.BorderWidth;
   ACanvas.Clear(ParentSurfaceColor);
   LAlpha := LTokens.AlphaOpaque;
   if not Enabled then
@@ -260,6 +258,7 @@ begin
   begin
     LStrokeWidth := Pixels(Round(LTokens.ProgressCircularThickness));
     LRadius := (Min(ADest.Width, ADest.Height) - LStrokeWidth) / 2;
+    if (LRadius <= 0) or (LStrokeWidth <= 0) then Exit;
     LCenter := TPointF.Create(ADest.Width / 2, ADest.Height / 2);
     LRect := TRectF.Create(LCenter.X - LRadius, LCenter.Y - LRadius,
       LCenter.X + LRadius, LCenter.Y + LRadius);
@@ -278,9 +277,9 @@ begin
 
   LTrackRect := FRenderer.SnapRect(TRectF.Create(0,
     (ADest.Height - Pixels(Round(LTokens.ProgressLinearThickness))) / 2,
-    ADest.Width, (ADest.Height + Pixels(Round(LTokens.ProgressLinearThickness))) / 2), LScale);
-  LTrackRect.Inflate(-(LTokens.BorderWidth / 2) / LScale,
-    -(LTokens.BorderWidth / 2) / LScale);
+    ADest.Width, (ADest.Height + Pixels(Round(LTokens.ProgressLinearThickness))) / 2), 1);
+  LTrackRect.Inflate(-(LTokens.BorderWidth / 2),
+    -(LTokens.BorderWidth / 2));
   FRenderer.FillRoundRect(ACanvas, LTrackRect, TrackColor, LTrackRect.Height / 2, LAlpha);
 
   LProgressRect := LTrackRect;

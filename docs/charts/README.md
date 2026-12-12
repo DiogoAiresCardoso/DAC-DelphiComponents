@@ -8,9 +8,7 @@ cores usam objetos tipados. A validação central e transacional está em
 `DAC.Components.Charts.Types`. Consulte o [capítulo 11](manual/11-api-tipada.md)
 para migrar os exemplos antigos com strings.
 
-**Distribuição portátil:** o demo incorpora MIDAS para o dataset local, valida os
-arquivos antes de criar a galeria e encerra com diagnóstico quando a inicialização
-falha. [Correção e testes de 23/09](portable-startup-2026-09-23.md).
+A [galeria oficial](../../demo/README.md) incorpora MIDAS e recebe a DLL Win32 do Skia no build. [Histórico da distribuição anterior](portable-startup-2026-09-23.md).
 
 **Atualização de layout:** o título/subtítulo reserva altura medida com fonte
 Windows e mais **12 DIP** antes da área cartesiana. O espaço acompanha o DPI;
@@ -41,7 +39,7 @@ O [registro de 23/09](consolidation-2026-09-23.md) separa as etapas e seus limit
 | Implementar ou revisar coordenadas e pintura | [04 — Geometria e desenho](manual/04-geometria-desenho.md) |
 | Trabalhar com fontes, texto, rich text e DPI | [05 — Tipografia e DPI](manual/05-tipografia-dpi.md) |
 | Entender buffers, animação, tooltip e estabilidade | [06 — Composição e interação](manual/06-composicao-interacao.md) |
-| Reproduzir demo, builds, comparação e benchmark | [07 — Demo e operação](manual/07-demo-operacao.md) |
+| Executar os gráficos da galeria | [07 — Demo e operação](manual/07-demo-operacao.md) |
 | Interpretar testes e planejar o aceite completo | [08 — Testes e evidências](manual/08-testes-evidencias.md) |
 | Continuar a implementação sem perder decisões | [09 — Pendências e manutenção](manual/09-pendencias-manutencao.md) |
 | Consultar referências oficiais e atribuições | [10 — Fontes e proveniência](manual/10-fontes-proveniencia.md) |
@@ -66,7 +64,7 @@ arquivada, não uma baseline aprovada.
 
 ## Fontes internas e histórico
 
-O [guia curto da API](tdacchart-options-api.md) e o [README do demo](../../demo-charts/README.md)
+O [guia curto da API](tdacchart-options-api.md) e o [guia do Demo oficial](../../demo/README.md)
 servem para iniciar rapidamente. O [relatório da implementação](implementation-2026-09-22.md)
 registra o estado da primeira entrega. A [auditoria anterior](validation-2026-09-22.md)
 descreve a API substituída e suas sete falhas; números de linha dela são históricos.

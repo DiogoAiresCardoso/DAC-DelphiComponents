@@ -201,6 +201,7 @@ end;
 constructor TDACSummaryCard.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
+  StyleElements := [];
   ControlStyle := ControlStyle + [csOpaque, csReplicatable];
   Width := Round(TDACComponentStyle.Resolve(dtmInherit).Tokens.Controls.SummaryCardDefaultWidth);
   Height := Round(TDACComponentStyle.Resolve(dtmInherit).Tokens.Controls.SummaryCardDefaultHeight);
@@ -231,6 +232,7 @@ begin
   FIconPainter := TDACSkiaIconPainter.Create(FRenderer);
 
   FPaintBox := TSkPaintBox.Create(Self);
+  FPaintBox.StyleElements := [];
   FPaintBox.Parent := Self;
   FPaintBox.OnDraw := PaintBoxDraw;
   FTextOverlay := TDACSummaryCardTextOverlay.CreateForCard(Self);
@@ -432,7 +434,6 @@ var
   LIconStyle: TDACIconStyle;
   LPadding: Single;
   LRadius: Single;
-  LScale: Single;
   LSurface: TAlphaColor;
   LTokens: TDACControlTokens;
 begin
@@ -440,13 +441,12 @@ begin
     Exit;
 
   LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
-  LScale := LTokens.BorderWidth;
   LSurface := ParentSurfaceColor;
   ACanvas.Clear(LSurface);
 
-  LCardRect := FRenderer.SnapRect(TRectF.Create(0, 0, ADest.Width, ADest.Height), LScale);
-  LCardRect.Inflate(-(LTokens.BorderWidth / 2) / LScale,
-    -(LTokens.BorderWidth / 2) / LScale);
+  LCardRect := FRenderer.SnapRect(TRectF.Create(0, 0, ADest.Width, ADest.Height), 1);
+  LCardRect.Inflate(-(LTokens.BorderWidth / 2),
+    -(LTokens.BorderWidth / 2));
   LRadius := Pixels(FCornerRadius);
   LCardBackground := ResolvedBackgroundColor;
   if FCustomBorderColor then
@@ -458,7 +458,8 @@ begin
     LAlpha := LTokens.SummaryCardDisabledAlpha;
 
   FRenderer.FillRoundRect(ACanvas, LCardRect, LCardBackground, LRadius, LAlpha);
-  FRenderer.StrokeRoundRect(ACanvas, LCardRect, LCardBorder, LRadius,
+  FRenderer.InnerBorder(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height),
+    LCardBorder, LRadius,
     Pixels(Round(LTokens.BorderWidth)), LTokens.SummaryCardBorderAlpha);
 
   LAccent := EffectiveAccentColor;
@@ -475,7 +476,6 @@ begin
   LIconRect.Inflate(-Pixels(Round(LTokens.SummaryCardIconInset)), -Pixels(Round(LTokens.SummaryCardIconInset)));
   FIconPainter.Draw(ACanvas, LIconRect, FIconKind, LIconStyle);
 
-  FTextOverlay.Invalidate;
 end;
 
 procedure TDACSummaryCard.InitializeTextFont(const AFont: TFont;

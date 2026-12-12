@@ -223,24 +223,24 @@ begin
     Exit;
   FRenderer.BeginNativeText(FTextOverlay);
   try
-  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
-  ACanvas.Clear(ParentSurfaceColor);
-  LRect := TRectF.Create(LTokens.BorderWidth / 2, LTokens.BorderWidth / 2,
-    ADest.Width - (LTokens.BorderWidth / 2), ADest.Height - (LTokens.BorderWidth / 2));
-  FRenderer.FillRoundRect(ACanvas, LRect, ToastBackground(FStatus, LTokens),
-    LTokens.ToastRadius, LTokens.AlphaOpaque);
-  FRenderer.StrokeRoundRect(ACanvas, LRect, ToastBorder(FStatus, LTokens),
-    LTokens.ToastRadius, LTokens.ToastBorderWidth, LTokens.ToastBorderAlpha);
-  LPaint := TSkPaint.Create(TSkPaintStyle.Fill);
-  LPaint.AntiAlias := True;
-  LPaint.Color := LTokens.FeedbackText;
-  ACanvas.DrawCircle(LTokens.ToastIndicatorX, ADest.Height / 2, LTokens.ToastIndicatorRadius, LPaint);
-  FRenderer.Text(ACanvas, FTitleText, TDACComponentStyle.FontFamily,
-    LTokens.ToastTitleX, LTokens.ToastTitleBaseline, LTokens.ToastTitleTextSize,
-    LTokens.FeedbackText, True, ADest.Width - LTokens.ToastTextRightInset);
-  FRenderer.Text(ACanvas, FMessageText, TDACComponentStyle.FontFamily,
-    LTokens.ToastTitleX, LTokens.ToastMessageBaseline, LTokens.ToastMessageTextSize,
-    LTokens.FeedbackText, False, ADest.Width - LTokens.ToastTextRightInset);
+    LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+    ACanvas.Clear(ParentSurfaceColor);
+    LRect := TRectF.Create(LTokens.BorderWidth / 2, LTokens.BorderWidth / 2,
+      ADest.Width - (LTokens.BorderWidth / 2), ADest.Height - (LTokens.BorderWidth / 2));
+    FRenderer.FillRoundRect(ACanvas, LRect, ToastBackground(FStatus, LTokens),
+      LTokens.ToastRadius, LTokens.AlphaOpaque);
+    FRenderer.InnerBorder(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height), ToastBorder(FStatus, LTokens),
+      LTokens.ToastRadius, LTokens.ToastBorderWidth, LTokens.ToastBorderAlpha);
+    LPaint := TSkPaint.Create(TSkPaintStyle.Fill);
+    LPaint.AntiAlias := True;
+    LPaint.Color := LTokens.FeedbackText;
+    ACanvas.DrawCircle(LTokens.ToastIndicatorX, ADest.Height / 2, LTokens.ToastIndicatorRadius, LPaint);
+    FRenderer.Text(ACanvas, FTitleText, TDACComponentStyle.FontFamily,
+      LTokens.ToastTitleX, LTokens.ToastTitleBaseline, LTokens.ToastTitleTextSize,
+      LTokens.FeedbackText, True, ADest.Width - LTokens.ToastTextRightInset);
+    FRenderer.Text(ACanvas, FMessageText, TDACComponentStyle.FontFamily,
+      LTokens.ToastTitleX, LTokens.ToastMessageBaseline, LTokens.ToastMessageTextSize,
+      LTokens.FeedbackText, False, ADest.Width - LTokens.ToastTextRightInset);
   finally
     FRenderer.EndNativeText;
   end;
@@ -454,18 +454,18 @@ begin
     Exit;
   FRenderer.BeginNativeText(FTextOverlay);
   try
-  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
-  ACanvas.Clear(ParentSurfaceColor);
-  LRect := TRectF.Create(LTokens.BorderWidth / 2, LTokens.BorderWidth / 2,
-    ADest.Width - (LTokens.BorderWidth / 2), ADest.Height - (LTokens.BorderWidth / 2));
-  FRenderer.FillRoundRect(ACanvas, LRect, LTokens.TooltipBackground,
-    LTokens.TooltipRadius, LTokens.TooltipBackgroundAlpha);
-  FRenderer.StrokeRoundRect(ACanvas, LRect, LTokens.TooltipBorder,
-    LTokens.TooltipRadius, LTokens.TooltipBorderWidth, LTokens.TooltipBorderAlpha);
-  FRenderer.TextCentered(ACanvas, FText, TDACComponentStyle.FontFamily,
-    TRectF.Create(LTokens.TooltipTextInsetHorizontal, LTokens.TooltipTextInsetVertical,
-      ADest.Width - LTokens.TooltipTextInsetHorizontal, ADest.Height - LTokens.TooltipTextInsetVertical),
-    LTokens.TooltipTextSize, LTokens.TooltipText, False);
+    LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+    ACanvas.Clear(ParentSurfaceColor);
+    LRect := TRectF.Create(LTokens.BorderWidth / 2, LTokens.BorderWidth / 2,
+      ADest.Width - (LTokens.BorderWidth / 2), ADest.Height - (LTokens.BorderWidth / 2));
+    FRenderer.FillRoundRect(ACanvas, LRect, LTokens.TooltipBackground,
+      LTokens.TooltipRadius, LTokens.TooltipBackgroundAlpha);
+    FRenderer.InnerBorder(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height), LTokens.TooltipBorder,
+      LTokens.TooltipRadius, LTokens.TooltipBorderWidth, LTokens.TooltipBorderAlpha);
+    FRenderer.TextCentered(ACanvas, FText, TDACComponentStyle.FontFamily,
+      TRectF.Create(LTokens.TooltipTextInsetHorizontal, LTokens.TooltipTextInsetVertical,
+        ADest.Width - LTokens.TooltipTextInsetHorizontal, ADest.Height - LTokens.TooltipTextInsetVertical),
+      LTokens.TooltipTextSize, LTokens.TooltipText, False);
   finally
     FRenderer.EndNativeText;
   end;

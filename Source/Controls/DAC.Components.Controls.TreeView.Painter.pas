@@ -580,8 +580,7 @@ begin
     FRenderer.FillRoundRect(C, RF, M.Thumb,
       TDACDBTreeTokens.Pixels(M.ThumbRadius, ADpi));
   end;
-  FRenderer.StrokeRoundRect(C, TRectF.Create(LInset / 2, LInset / 2,
-    AWidth - LInset / 2, AHeight - LInset / 2), M.Border, 0, LInset);
+  FRenderer.InnerBorder(C, TRectF.Create(0, 0, AWidth, AHeight), M.Border, 0, LInset);
   DrawTextItems;
   FSurface.Present(ADC);
 end;

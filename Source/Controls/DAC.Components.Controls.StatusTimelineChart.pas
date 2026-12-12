@@ -63,6 +63,7 @@ type
 
   TDACStatusTimelineChart = class(TCustomControl)
   private
+    FPreparedSegments: TArray<TDACStatusTimelineNormalizedSegment>;
     FCurrentState: TDACStatusTimelineState;
     FEmptyText: string;
     FPaintBox: TSkPaintBox;
@@ -255,7 +256,7 @@ destructor TDACStatusTimelineChart.Destroy;
 begin
   TDACThemeManager.UnregisterListener(Self);
   FTextOverlay.Free;
-  FPaintBox.Free;
+  FreeAndNil(FPaintBox);
   FRenderer.Free;
   FSegments.Free;
   inherited;
@@ -311,6 +312,7 @@ begin
           Result := 0;
       end));
 
+  SetLength(Result, Length(LValues));
   LCount := 0;
   for I := 0 to High(LValues) do
   begin
@@ -319,11 +321,11 @@ begin
       LStart := Result[LCount - 1].FinishAt;
     if LValues[I].FinishAt <= LStart then
       Continue;
-    SetLength(Result, LCount + 1);
     Result[LCount] := LValues[I];
     Result[LCount].StartAt := LStart;
     Inc(LCount);
   end;
+  SetLength(Result, LCount);
 end;
 
 function TDACStatusTimelineChart.ChartRect(const ADest: TRectF): TRectF;
@@ -400,7 +402,7 @@ begin
     ADest.Height - 0.5);
   FRenderer.FillRoundRect(ACanvas, LRect,
     TDACComponentColors.ControlBackground, 8, 255);
-  FRenderer.StrokeRoundRect(ACanvas, LRect,
+  FRenderer.InnerBorder(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height),
     TDACComponentColors.ControlBorder, 8, 1, 255);
 end;
 
@@ -444,7 +446,7 @@ var
   LY: Single;
   LPreviousY: Single;
 begin
-  LSegments := BuildNormalizedSegments;
+  LSegments := FPreparedSegments;
   if Length(LSegments) = 0 then
   begin
     DrawEmpty(ACanvas, ARect);
@@ -452,16 +454,16 @@ begin
   end;
 
   LPreviousY := 0;
+  LLinePaint := TSkPaint.Create(TSkPaintStyle.Stroke);
+  LLinePaint.AntiAlias := True;
+  LLinePaint.StrokeWidth := 3;
+  LLinePaint.StrokeCap := TSkStrokeCap.Square;
   for I := 0 to High(LSegments) do
   begin
     LX1 := TimeX(LSegments[I].StartAt, ARect);
     LX2 := TimeX(LSegments[I].FinishAt, ARect);
     LY := StateY(LSegments[I].State, ARect);
-    LLinePaint := TSkPaint.Create(TSkPaintStyle.Stroke);
-    LLinePaint.AntiAlias := True;
     LLinePaint.Color := StateColor(LSegments[I].State);
-    LLinePaint.StrokeWidth := 3;
-    LLinePaint.StrokeCap := TSkStrokeCap.Square;
     if (I > 0) and (Abs(LSegments[I - 1].FinishAt -
       LSegments[I].StartAt) < OneMillisecond) then
       ACanvas.DrawLine(PointF(LX1, LPreviousY), PointF(LX1, LY),
@@ -501,15 +503,15 @@ begin
     Exit;
   FRenderer.BeginNativeText(FTextOverlay);
   try
-  ACanvas.Clear(ParentSurfaceColor);
-  if FShowFrame then
-    DrawFrame(ACanvas, ADest);
-  LRect := ChartRect(ADest);
-  if FShowAxis and (FWindowFinish > FWindowStart) then
-    DrawAxis(ACanvas, LRect);
-  DrawTimeline(ACanvas, LRect);
-  if FShowLegend then
-    DrawLegend(ACanvas, ADest);
+    ACanvas.Clear(ParentSurfaceColor);
+    if FShowFrame then
+      DrawFrame(ACanvas, ADest);
+    LRect := ChartRect(ADest);
+    if FShowAxis and (FWindowFinish > FWindowStart) then
+      DrawAxis(ACanvas, LRect);
+    DrawTimeline(ACanvas, LRect);
+    if FShowLegend then
+      DrawLegend(ACanvas, ADest);
   finally
     FRenderer.EndNativeText;
   end;
@@ -524,6 +526,7 @@ procedure TDACStatusTimelineChart.Redraw;
 begin
   if (FPaintBox = nil) or (csDestroying in ComponentState) then
     Exit;
+  if not (csLoading in ComponentState) then FPreparedSegments := BuildNormalizedSegments;
   UpdatePaintBoxBounds;
   if csDesigning in ComponentState then
   begin

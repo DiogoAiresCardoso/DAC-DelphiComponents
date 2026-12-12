@@ -175,6 +175,7 @@ type
 implementation
 
 uses
+  DAC.Components.Skia.BoxComposer,
   System.Math,
   Winapi.Windows,
   DAC.Components.Controls.ScrollContainer,
@@ -443,14 +444,8 @@ begin
 
   { Non-windowed presenter used only by the form designer. The real TMemo is
     detached there, matching TDACEdit and avoiding stale HWND painting. }
-  FDesignValueLabel := TLabel.Create(Self);
-  FDesignValueLabel.Parent := Self;
-  FDesignValueLabel.SetSubComponent(True);
-  FDesignValueLabel.AutoSize := False;
-  FDesignValueLabel.Transparent := True;
-  FDesignValueLabel.ParentFont := False;
+  FDesignValueLabel := TDACFieldTextSupport.CreateValueLabel(Self);
   FDesignValueLabel.WordWrap := True;
-  FDesignValueLabel.Visible := False;
 
   FFieldText := TDACFieldTextSupport.Create(Self, Self);
   FNativeLabel := FFieldText.CaptionLabel;
@@ -739,32 +734,21 @@ procedure TDACMemo.PaintBoxDraw(Sender: TObject; const ACanvas: ISkCanvas;
 var
   LBackground: TDACBackgroundStyle;
   LBorder: TDACBorderStyle;
-  LBorderRect: TRectF;
+  LFrame: TDACBoxFrame;
   LChrome: TDACFieldChromeResult;
-  LRect: TRectF;
-  LScale: Single;
   LTokens: TDACControlTokens;
-  LTop: Single;
 begin
   if (ACanvas = nil) or (ADest.Width <= 0) or (ADest.Height <= 0) then
     Exit;
 
-  LScale := 1;
-  LTop := 0;
-  LBorderRect := FRenderer.SnapRect(TRectF.Create(0, LTop, ADest.Width,
-    Min(ADest.Height, LTop + ChromeHeight)), LScale);
-  LRect := LBorderRect;
   LTokens := ResolvedTokens;
-  LRect.Inflate(-LTokens.InputBorderInset / LScale,
-    -LTokens.InputBorderInset / LScale);
-
-  ACanvas.Clear(ParentSurfaceColor);
+  LFrame := TDACBoxFrame.Prepare(ADest.Width, Min(ADest.Height, ChromeHeight),
+    LTokens.InputBorderInset);
   LChrome := TDACFieldChromeResolver.Resolve(ResolvedFieldState, LTokens);
 
   LBackground.Color := LChrome.BackgroundColor;
   LBackground.Radius := FCornerRadius;
   LBackground.Alpha := LChrome.BackgroundAlpha;
-  FBackgroundPainter.Draw(ACanvas, LRect, LBackground);
 
   LBorder.Color := LChrome.BorderColor;
   LBorder.Radius := FCornerRadius;
@@ -776,7 +760,8 @@ begin
     LBorder.Color := LTokens.InputBorderHover;
     LBorder.Alpha := DACOpacityOpaque;
   end;
-  FBorderPainter.Draw(ACanvas, LBorderRect, LBorder);
+  ACanvas.Clear(ParentSurfaceColor);
+  LFrame.Draw(ACanvas, FBackgroundPainter, FBorderPainter, LBackground, LBorder);
 end;
 
 procedure TDACMemo.PaintBoxMouseDown(Sender: TObject; Button: TMouseButton;

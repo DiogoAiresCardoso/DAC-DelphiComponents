@@ -45,6 +45,7 @@ type
     FShowAt,FHideAt: UInt64;
     FLastHit: Integer;
     FFrames,FReads,FAllocations: Integer;
+    FPresenting: Boolean;
     FLastFrameMs: Double;
     FFrameTimes: TList<Double>;
     FCaptureDirectory: string;
@@ -52,6 +53,7 @@ type
     FOnPointHover,FOnPointClick: TDACChartPointEvent;
     FOnDataError: TDACChartDataErrorEvent;
     FOnFormat: TDACChartFormatEvent;
+    procedure CapturePresentedFrame;
     procedure OptionsChanged(Sender: TObject);
     procedure SetOptions(V: TDACChartOptions);
     procedure SetDataSource(V: TDataSource);
@@ -66,6 +68,7 @@ type
     procedure WMRefresh(var M: TMessage); message WM_APP+$461;
     procedure CMMouseLeave(var M: TMessage); message CM_MOUSELEAVE;
   protected
+    procedure WndProc(var Message: TMessage); override;
     procedure Paint; override;
     procedure Resize; override;
     procedure CreateWnd; override;
@@ -137,6 +140,7 @@ begin FChart.RequeryData; end;
 constructor TDACChart.Create(AOwner: TComponent);
 begin
   inherited;
+  StyleElements := [];
   TStopwatch.Create;
   ControlStyle:=ControlStyle+[csOpaque]; DoubleBuffered:=False;
   Width:=720; Height:=420; TabStop:=True;
@@ -256,29 +260,56 @@ begin
   if FFrameTimes.Count>10000 then FFrameTimes.Delete(0);
   if (Progress>=1) and FRunning then begin FRunning:=False; if HandleAllocated and (FShowAt=0) and (FHideAt=0) then KillTimer(Handle,ChartTimer); end;
 end;
-procedure TDACChart.Paint;
-var ScreenCaptured: Boolean;
+procedure TDACChart.CapturePresentedFrame;
+var
+  ScreenCaptured: Boolean;
 begin
-  try
-    if FDirty or (FFront.Width<>Width) or (FFront.Height<>Height) then RenderFrame;
-    if FFront.Width>0 then begin
-      FFront.Present(Canvas.Handle); Inc(FFrames);
-      if FCaptureDirectory<>'' then begin
-        ForceDirectories(FCaptureDirectory);
-        FFront.SavePNG(TPath.Combine(FCaptureDirectory,Format('frame-%.6d.png',[FFrames])));
-        ScreenCaptured:=False;
-        if FCaptureScreenFrames then ScreenCaptured:=CaptureScreenPNG(TPath.Combine(FCaptureDirectory,Format('screen-%.6d.png',[FFrames])));
-        TFile.AppendAllText(TPath.Combine(FCaptureDirectory,'frames.jsonl'),
-          Format('{"frame":%d,"tick":%d,"width":%d,"height":%d,"screenCaptured":%s}',
-            [FFrames,GetTickCount64,Width,Height,LowerCase(BoolToStr(ScreenCaptured,True))])+sLineBreak,TEncoding.UTF8);
-      end;
-    end;
-  except
-    on E: Exception do begin
-      if FFront.Width>0 then FFront.Present(Canvas.Handle);
-      if Assigned(FOnDataError) then FOnDataError(Self,E) else raise;
-    end;
+  ForceDirectories(FCaptureDirectory);
+  FFront.SavePNG(TPath.Combine(FCaptureDirectory,Format('frame-%.6d.png',[FFrames])));
+  ScreenCaptured:=False;
+  if FCaptureScreenFrames then ScreenCaptured:=CaptureScreenPNG(TPath.Combine(FCaptureDirectory,Format('screen-%.6d.png',[FFrames])));
+  TFile.AppendAllText(TPath.Combine(FCaptureDirectory,'frames.jsonl'),
+    Format('{"frame":%d,"tick":%d,"width":%d,"height":%d,"screenCaptured":%s}',
+      [FFrames,GetTickCount64,Width,Height,LowerCase(BoolToStr(ScreenCaptured,True))])+sLineBreak,TEncoding.UTF8);
+end;
+
+procedure TDACChart.WndProc(var Message: TMessage);
+var
+  PreviousFrame: Integer;
+begin
+  if ((Message.Msg <> WM_PAINT) and (Message.Msg <> WM_PRINTCLIENT)) or
+    FPresenting or (FFront = nil) then
+  begin
+    inherited;
+    Exit;
   end;
+  FPresenting := True;
+  try
+    PreviousFrame := FFrames;
+    try
+      try
+        if FDirty or (FFront.Width <> Width) or (FFront.Height <> Height) then
+          RenderFrame;
+      finally
+        // Present the last complete frame even when preparation failed.
+        inherited;
+      end;
+      if (FCaptureDirectory <> '') and (PreviousFrame <> FFrames) then
+        CapturePresentedFrame;
+    except
+      on E: Exception do
+        if Assigned(FOnDataError) then FOnDataError(Self, E) else raise;
+    end;
+  finally
+    FPresenting := False;
+  end;
+end;
+
+procedure TDACChart.Paint;
+begin
+  if (FFront = nil) or (FFront.Width <= 0) then Exit;
+  FFront.Present(Canvas.Handle);
+  Inc(FFrames);
 end;
 procedure TDACChart.Resize;
 begin inherited; FDirty:=True; if HandleAllocated then Invalidate; end;

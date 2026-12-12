@@ -96,7 +96,8 @@ type
 
 implementation
 
-uses System.Math, System.DateUtils, System.StrUtils;
+uses System.Math, System.DateUtils, System.StrUtils,
+  DAC.Components.Skia.BoxFill, DAC.Components.Skia.BoxBorder;
 
 function Arr(V: TJSONValue; I: Integer): TJSONValue;
 begin
@@ -451,12 +452,12 @@ begin
       CSet(Plain,'color',TJSONValue(CJ(Style,'backgroundColor').Clone));
       for Name in TArray<string>.Create('shadowBlur','shadowColor','shadowOffsetX','shadowOffsetY') do
         if CJ(Style,Name)<>nil then CSet(Plain,Name,TJSONValue(CJ(Style,Name).Clone));
-      Paint:=PaintFor(Plain,$FFFFFFFF,Box); FC.DrawRoundRect(Box,CN(CJ(Style,'borderRadius'))*FScale,CN(CJ(Style,'borderRadius'))*FScale,Paint);
+      Paint:=PaintFor(Plain,$FFFFFFFF,Box); TDACBoxFill.Draw(FC,Box,CN(CJ(Style,'borderRadius'))*FScale,Paint);
     finally Plain.Free; end;
   end;
   if CN(CJ(Style,'borderWidth'))>0 then begin
     Paint:=PaintFor(nil,Color(CJ(Style,'borderColor'),$FF333333),Box,True); Paint.StrokeWidth:=CN(CJ(Style,'borderWidth'))*FScale;
-    FC.DrawRoundRect(Box,CN(CJ(Style,'borderRadius'))*FScale,CN(CJ(Style,'borderRadius'))*FScale,Paint);
+    TDACBoxBorder.Stroke(FC,Box,CN(CJ(Style,'borderRadius'))*FScale,Paint);
   end;
   FSurface.Flush; Old:=SelectObject(FSurface.DC,NativeFont(Style));
   try
@@ -510,7 +511,7 @@ function TDACChartEngine.IsHidden(const Name: string): Boolean;
 begin Result:=FHidden.ContainsKey(Name); end;
 procedure TDACChartEngine.Render(Target: TDACChartSurface; W,H,Dpi: Integer;
   const Mouse: TPointF; Progress: Double);
-var G,XA,YA: TJSONValue; S,P: Integer; X,Y,Step: Double; HasX,HasY,HasCartesian: Boolean;
+var G,XA,YA: TJSONValue; S,P: Integer; X,Y: Double; HasX,HasY,HasCartesian: Boolean;
   procedure Bounds(Axis: TJSONValue; var Lo,Hi: Double);
   var St,DataLo,DataHi: Double;
   begin
@@ -526,51 +527,62 @@ var G,XA,YA: TJSONValue; S,P: Integer; X,Y,Step: Double; HasX,HasY,HasCartesian:
     if Hi<=Lo then raise EDACChartOptionError.Create('axis: max deve exceder min');
   end;
 begin
-  Target.SetSize(W,H); FSurface:=Target; FC:=Target.Surface.Canvas;
-  FScale:=Dpi/96; FProgress:=Progress; FMouse:=Mouse;
-  FHover:=HitTest(Mouse); FHoveredSeries:=-1; FHoveredData:=-1;
-  if FHover>=0 then begin FHoveredSeries:=FMarks[FHover].SeriesIndex; FHoveredData:=FMarks[FHover].DataIndex; end;
-  FMarks.Clear; FLabelBounds.Clear; FTexts.Free; FTexts:=TJSONArray.Create;
-  FC.Clear(Color(CJ(FOptions,'backgroundColor'),$FFFFFFFF));
-  G:=CJ(FOptions,'grid'); XA:=CJ(FOptions,'xAxis'); YA:=CJ(FOptions,'yAxis');
-  FPlot:=TRectF.Create(LengthValue(CJ(G,'left'),W,W*0.1/FScale),LengthValue(CJ(G,'top'),H,60),
-    W-LengthValue(CJ(G,'right'),W,W*0.1/FScale),H-LengthValue(CJ(G,'bottom'),H,70));
-  { The title is measured on the same native DC/font used by the final frame.
-    An explicit larger grid margin wins; a smaller one cannot overlap the title. }
-  Y:=LayoutTitle(False);
-  if Y>0 then FPlot.Top:=Max(FPlot.Top,Y+12*FScale);
-  if FPlot.Width<1 then FPlot.Right:=FPlot.Left+1; if FPlot.Height<1 then FPlot.Bottom:=FPlot.Top+1;
-  FXInverse:=CB(CJ(XA,'inverse')); FYInverse:=CB(CJ(YA,'inverse'));
-  if FYCategory then FBands:=CB(CJ(YA,'boundaryGap'),True) else FBands:=CB(CJ(XA,'boundaryGap'),True);
-  FXMin:=0; FXMax:=1; FYMin:=0; FYMax:=1; HasX:=False; HasY:=False; HasCartesian:=False;
-  for S:=0 to High(FSeries) do if (FSeries[S].Kind<>dcsPie) and not IsHidden(FSeries[S].Name) then begin
-    HasCartesian:=True;
-    for P:=0 to High(FSeries[S].Values) do if not FSeries[S].Values[P].Missing then begin
-      X:=FSeries[S].Values[P].X; Y:=FSeries[S].Values[P].Y+FSeries[S].Values[P].Base;
-      if not HasX then begin FXMin:=X; FXMax:=X; HasX:=True; end else begin FXMin:=Min(FXMin,X); FXMax:=Max(FXMax,X); end;
-      if not HasY then begin FYMin:=Y; FYMax:=Y; HasY:=True; end else begin FYMin:=Min(FYMin,Y); FYMax:=Max(FYMax,Y); end;
+  if FSurface<>nil then raise EInvalidOpException.Create('Renderizacao de grafico reentrante');
+  Target.SetSize(W,H);
+  FSurface:=Target;
+  try
+    FC:=Target.Surface.Canvas;
+    FScale:=Dpi/96; FProgress:=Progress; FMouse:=Mouse;
+    FHover:=HitTest(Mouse); FHoveredSeries:=-1; FHoveredData:=-1;
+    if FHover>=0 then begin FHoveredSeries:=FMarks[FHover].SeriesIndex; FHoveredData:=FMarks[FHover].DataIndex; end;
+    FMarks.Clear; FLabelBounds.Clear; FreeAndNil(FTexts); FTexts:=TJSONArray.Create;
+    G:=CJ(FOptions,'grid'); XA:=CJ(FOptions,'xAxis'); YA:=CJ(FOptions,'yAxis');
+    FPlot:=TRectF.Create(LengthValue(CJ(G,'left'),W,W*0.1/FScale),LengthValue(CJ(G,'top'),H,60),
+      W-LengthValue(CJ(G,'right'),W,W*0.1/FScale),H-LengthValue(CJ(G,'bottom'),H,70));
+    { The title is measured on the same native DC/font used by the final frame.
+      An explicit larger grid margin wins; a smaller one cannot overlap the title. }
+    Y:=LayoutTitle(False);
+    if Y>0 then FPlot.Top:=Max(FPlot.Top,Y+12*FScale);
+    if FPlot.Width<1 then FPlot.Right:=FPlot.Left+1; if FPlot.Height<1 then FPlot.Bottom:=FPlot.Top+1;
+    FXInverse:=CB(CJ(XA,'inverse')); FYInverse:=CB(CJ(YA,'inverse'));
+    if FYCategory then FBands:=CB(CJ(YA,'boundaryGap'),True) else FBands:=CB(CJ(XA,'boundaryGap'),True);
+    FXMin:=0; FXMax:=1; FYMin:=0; FYMax:=1; HasX:=False; HasY:=False; HasCartesian:=False;
+    for S:=0 to High(FSeries) do if (FSeries[S].Kind<>dcsPie) and not IsHidden(FSeries[S].Name) then begin
+      HasCartesian:=True;
+      for P:=0 to High(FSeries[S].Values) do if not FSeries[S].Values[P].Missing then begin
+        X:=FSeries[S].Values[P].X; Y:=FSeries[S].Values[P].Y+FSeries[S].Values[P].Base;
+        if not HasX then begin FXMin:=X; FXMax:=X; HasX:=True; end else begin FXMin:=Min(FXMin,X); FXMax:=Max(FXMax,X); end;
+        if not HasY then begin FYMin:=Y; FYMax:=Y; HasY:=True; end else begin FYMin:=Min(FYMin,Y); FYMax:=Max(FYMax,Y); end;
+      end;
     end;
+    if FYCategory then begin FXMin:=FYMin; FXMax:=FYMax; end;
+    if not FXCategory then Bounds(XA,FXMin,FXMax);
+    if not FYCategory then Bounds(YA,FYMin,FYMax);
+    FC.Clear(Color(CJ(FOptions,'backgroundColor'),$FFFFFFFF));
+    if HasCartesian or (XA<>nil) or (YA<>nil) then DrawAxes;
+    FC.Save;
+    try
+      FC.ClipRect(FPlot);
+      for S:=0 to High(FSeries) do if (FSeries[S].Kind<>dcsPie) and not IsHidden(FSeries[S].Name) then DrawSeries(S);
+    finally
+      FC.Restore;
+    end;
+    for S:=0 to High(FSeries) do if FSeries[S].Kind=dcsPie then DrawPie(S);
+    for P:=0 to FMarks.Count-1 do begin
+      S:=FMarks[P].SeriesIndex;
+      if S>=0 then DrawLabel(FMarks[P],CJ(FSeries[S].Options,'label'));
+    end;
+    LayoutTitle(True); DrawLegend;
+    FHover:=HitTest(FMouse); DrawTooltip; Target.Flush;
+  finally
+    FC:=nil;
+    FSurface:=nil;
   end;
-  if FYCategory then begin FXMin:=FYMin; FXMax:=FYMax; end;
-  if not FXCategory then Bounds(XA,FXMin,FXMax);
-  if not FYCategory then Bounds(YA,FYMin,FYMax);
-  if HasCartesian or (XA<>nil) or (YA<>nil) then DrawAxes;
-  FC.Save;
-  FC.ClipRect(FPlot);
-  for S:=0 to High(FSeries) do if (FSeries[S].Kind<>dcsPie) and not IsHidden(FSeries[S].Name) then DrawSeries(S);
-  FC.Restore;
-  for S:=0 to High(FSeries) do if FSeries[S].Kind=dcsPie then DrawPie(S);
-  for P:=0 to FMarks.Count-1 do begin
-    S:=FMarks[P].SeriesIndex;
-    if S>=0 then DrawLabel(FMarks[P],CJ(FSeries[S].Options,'label'));
-  end;
-  LayoutTitle(True); DrawLegend;
-  FHover:=HitTest(FMouse); DrawTooltip; Target.Flush;
 end;
 procedure TDACChartEngine.DrawAxes;
 var Axis,LabelV,LineV,SplitV,Tick: TJSONValue; AxisNo,I,N,Stride,K: Integer;
-  Horizontal,Category,ShowAxis: Boolean; P: TPointF; Paint: ISkPaint;
-  Lo,Hi,Step,V,Pos,MaxLabelWidth,TickLength,AxisPosition,PreviousTick: Double; S: string; Align: TDACChartTextAlign;
+  Horizontal,Category: Boolean; P: TPointF; Paint: ISkPaint;
+  Lo,Hi,Step,V,Pos,MaxLabelWidth,TickLength,AxisPosition,PreviousTick: Double; S: string;
 begin
   for AxisNo:=0 to 1 do begin
     Horizontal:=AxisNo=0;
@@ -607,7 +619,7 @@ begin
     PreviousTick:=-MaxDouble;
     for I:=0 to N do begin
       if Category then begin
-        V:=I; S:=FCategories[I]; P:=Coord(I,0);
+        S:=FCategories[I]; P:=Coord(I,0);
         if Horizontal then Pos:=P.X else Pos:=P.Y;
       end else begin
         if PreviousTick>=Hi then Break;
@@ -758,8 +770,8 @@ begin
       if not FYCategory and (R.Height<CN(CJ(S.Options,'barMinHeight'))*FScale) then
         if D.Y>=0 then R.Top:=R.Bottom-CN(CJ(S.Options,'barMinHeight'))*FScale else R.Bottom:=R.Top+CN(CJ(S.Options,'barMinHeight'))*FScale;
       M.Bounds:=R; Radius:=CN(CJ(Style,'borderRadius'))*FScale;
-      FC.DrawRoundRect(R,Radius,Radius,Paint);
-      if CN(CJ(Style,'borderWidth'))>0 then begin Paint:=PaintFor(nil,Color(CJ(Style,'borderColor'),Palette(I)),R,True); Paint.StrokeWidth:=CN(CJ(Style,'borderWidth'))*FScale; FC.DrawRoundRect(R,Radius,Radius,Paint); end;
+      TDACBoxFill.Draw(FC,R,Radius,Paint);
+      if CN(CJ(Style,'borderWidth'))>0 then begin Paint:=PaintFor(nil,Color(CJ(Style,'borderColor'),Palette(I)),R,True); Paint.StrokeWidth:=CN(CJ(Style,'borderWidth'))*FScale; TDACBoxBorder.Stroke(FC,R,Radius,Paint); end;
       Style.Free; Style:=CJ(S.Options,'itemStyle');
     end else begin
       Segment.Add(Pt); Bases.Add(BasePt);
@@ -781,8 +793,7 @@ begin
           Paint:=PaintFor(nil,Palette(I),M.Bounds,True); Paint.StrokeWidth:=2*FScale;
         end;
         if (TDACChartTypes.Symbol(CJ(S.Options,'symbol'),'symbol',dcsyEmptyCircle)=dcsyRect) or (TDACChartTypes.Symbol(CJ(S.Options,'symbol'),'symbol',dcsyEmptyCircle)=dcsyRoundRect) then
-          FC.DrawRoundRect(TRectF.Create(M.X-Radius,M.Y-Radius,M.X+Radius,M.Y+Radius),
-            Radius*Ord(TDACChartTypes.Symbol(CJ(S.Options,'symbol'),'symbol',dcsyEmptyCircle)=dcsyRoundRect)/3,
+          TDACBoxFill.Draw(FC,TRectF.Create(M.X-Radius,M.Y-Radius,M.X+Radius,M.Y+Radius),
             Radius*Ord(TDACChartTypes.Symbol(CJ(S.Options,'symbol'),'symbol',dcsyEmptyCircle)=dcsyRoundRect)/3,Paint)
         else if (TDACChartTypes.Symbol(CJ(S.Options,'symbol'),'symbol',dcsyEmptyCircle)=dcsyTriangle) or (TDACChartTypes.Symbol(CJ(S.Options,'symbol'),'symbol',dcsyEmptyCircle)=dcsyDiamond) then begin
           Area:=TSkPathBuilder.Create; Area.MoveTo(M.X,M.Y-Radius);
@@ -965,7 +976,7 @@ begin
         Paint.Style:=TSkPaintStyle.Stroke; Paint.StrokeWidth:=2*FScale;
         FC.DrawLine(X,Y+H/2,X+W,Y+H/2,Paint);
         FC.DrawCircle(X+W/2,Y+H/2,5*FScale,Paint);
-      end else FC.DrawRoundRect(TRectF.Create(X,Y,X+W,Y+H),2*FScale,2*FScale,Paint);
+      end else TDACBoxFill.Draw(FC,TRectF.Create(X,Y,X+W,Y+H),2*FScale,Paint);
       Text(M.Name,X+W+5*FScale,Y,Style,dctaLeft); FMarks.Add(M);
       if Vertical then Y:=Y+H+Gap else X:=X+ItemW+Gap;
     end;
@@ -979,7 +990,7 @@ begin
   finally Names.Free; end;
 end;
 function TDACChartEngine.HitTest(const P: TPointF): Integer;
-var I: Integer; M: TDACChartMark; D,A,T,Best: Double; V: TJSONValue;
+var I: Integer; M: TDACChartMark; D,A,Best: Double; V: TJSONValue;
 begin
   Result:=-1;
   for I:=FMarks.Count-1 downto 0 do begin
@@ -1069,8 +1080,8 @@ begin
     X:=EnsureRange(FMouse.X+15*FScale,0,Max(0,FSurface.Width-W));
     Y:=EnsureRange(FMouse.Y+15*FScale,0,Max(0,FSurface.Height-H));
     R:=TRectF.Create(X,Y,X+W,Y+H);
-    Paint:=PaintFor(nil,Color(CJ(V,'backgroundColor'),$FFFFFFFF),R); FC.DrawRoundRect(R,4*FScale,4*FScale,Paint);
-    Paint:=PaintFor(nil,Color(CJ(V,'borderColor'),Palette(M.SeriesIndex)),R,True); Paint.StrokeWidth:=FScale; FC.DrawRoundRect(R,4*FScale,4*FScale,Paint);
+    Paint:=PaintFor(nil,Color(CJ(V,'backgroundColor'),$FFFFFFFF),R); TDACBoxFill.Draw(FC,R,4*FScale,Paint);
+    Paint:=PaintFor(nil,Color(CJ(V,'borderColor'),Palette(M.SeriesIndex)),R,True); Paint.StrokeWidth:=FScale; TDACBoxBorder.Stroke(FC,R,4*FScale,Paint);
     for I:=0 to Lines.Count-1 do begin
       if I>0 then begin
         Paint:=PaintFor(nil,Palette(NativeInt(Lines.Objects[I])-1),R);

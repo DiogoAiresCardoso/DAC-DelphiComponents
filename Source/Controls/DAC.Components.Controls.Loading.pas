@@ -34,6 +34,7 @@ type
     FTimer: TTimer;
     procedure CMEnabledChanged(var AMessage: TMessage); message CM_ENABLEDCHANGED;
     procedure CMParentColorChanged(var AMessage: TMessage); message CM_PARENTCOLORCHANGED;
+    procedure CMShowingChanged(var AMessage: TMessage); message CM_SHOWINGCHANGED;
     procedure CMVisibleChanged(var AMessage: TMessage); message CM_VISIBLECHANGED;
     procedure DrawDots(const ACanvas: ISkCanvas; const ADest: TRectF; const AAlpha: Byte);
     procedure DrawSkeleton(const ACanvas: ISkCanvas; const ADest: TRectF; const AAlpha: Byte);
@@ -88,6 +89,7 @@ type
 implementation
 
 uses
+  System.SysUtils,
   System.Math,
   DAC.Components.DesignSystem.ColorTokens,
   DAC.Components.DesignSystem.ComponentStyle,
@@ -128,7 +130,7 @@ end;
 destructor TDACLoading.Destroy;
 begin
   TDACThemeManager.UnregisterListener(Self);
-  FTimer.Free;
+  FreeAndNil(FTimer);
   FPaintBox.Free;
   FRenderer.Free;
   inherited;
@@ -144,6 +146,12 @@ procedure TDACLoading.CMParentColorChanged(var AMessage: TMessage);
 begin
   inherited;
   InvalidateLoading;
+end;
+
+procedure TDACLoading.CMShowingChanged(var AMessage: TMessage);
+begin
+  inherited;
+  UpdateTimer;
 end;
 
 procedure TDACLoading.CMVisibleChanged(var AMessage: TMessage);
@@ -387,7 +395,8 @@ end;
 
 procedure TDACLoading.TimerTick(Sender: TObject);
 begin
-  Inc(FPhase);
+  if (FTimer = nil) or not FTimer.Enabled or not Showing then Exit;
+  FPhase := (FPhase + 1) mod 360;
   InvalidateLoading;
 end;
 
@@ -422,7 +431,7 @@ procedure TDACLoading.UpdateTimer;
 begin
   if FTimer = nil then
     Exit;
-  FTimer.Enabled := FActive and Enabled and Visible and not (csDesigning in ComponentState);
+  FTimer.Enabled := FActive and Enabled and Showing and not (csDesigning in ComponentState);
 end;
 
 procedure TDACLoading.WMEraseBkgnd(var AMessage: TWMEraseBkgnd);

@@ -140,48 +140,53 @@ begin
     Exit;
   FRenderer.BeginNativeText(FTextOverlay);
   try
-  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
-  ACanvas.Clear(ParentSurfaceColor);
-  FRenderer.FillRoundRect(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height),
-    LTokens.ContainerSuiteBackground, LTokens.ReportRadius, LTokens.AlphaOpaque);
-  FRenderer.StrokeRoundRect(ACanvas, TRectF.Create(LTokens.ReportBorderWidth / 2, LTokens.ReportBorderWidth / 2, ADest.Width - LTokens.ReportBorderWidth / 2, ADest.Height - LTokens.ReportBorderWidth / 2),
-    LTokens.ContainerSuiteBorder, LTokens.ReportRadius, LTokens.ReportBorderWidth,
-    LTokens.AlphaOpaque);
+    LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+    ACanvas.Clear(ParentSurfaceColor);
+    FRenderer.FillRoundRect(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height),
+      LTokens.ContainerSuiteBackground, LTokens.ReportRadius, LTokens.AlphaOpaque);
+    FRenderer.InnerBorder(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height),
+      LTokens.ContainerSuiteBorder, LTokens.ReportRadius, LTokens.ReportBorderWidth,
+      LTokens.AlphaOpaque);
 
-  LToolbar := TRectF.Create(LTokens.ReportBorderWidth / 2, LTokens.ReportBorderWidth / 2, ADest.Width - LTokens.ReportBorderWidth / 2, LTokens.ReportToolbarHeight);
-  FRenderer.FillRoundRect(ACanvas, LToolbar, LTokens.PopupBackground,
-    LTokens.ReportToolbarRadius, LTokens.AlphaOpaque);
-  FRenderer.Text(ACanvas, Format('%d / %d', [FPageIndex, FPageCount]),
-    TDACComponentStyle.FontFamily, LTokens.ReportToolbarPageX, LTokens.ReportToolbarBaseline, LTokens.ReportToolbarTextSize,
-    LTokens.ContainerTitle, True, LTokens.ReportToolbarPageWidth);
-  FRenderer.Text(ACanvas, Format('%d%%', [FZoomPercent]),
-    TDACComponentStyle.FontFamily, ADest.Width - LTokens.ReportToolbarZoomRight, LTokens.ReportToolbarBaseline, LTokens.ReportToolbarTextSize,
-    LTokens.ContainerSubtitle, False, LTokens.ReportToolbarZoomWidth);
-  ACanvas.ClipRect(TRectF.Create(0, LTokens.ReportToolbarHeight, ADest.Width, ADest.Height));
-  LPage := TRectF.Create((ADest.Width - LTokens.ReportPageWidth) / 2, LTokens.ReportPageTop, (ADest.Width + LTokens.ReportPageWidth) / 2,
-    ADest.Height - LTokens.ReportPageBottomInset);
-  FRenderer.FillRoundRect(ACanvas, LPage, LTokens.InputBackground,
-    LTokens.ReportPageRadius, LTokens.AlphaOpaque);
-  FRenderer.StrokeRoundRect(ACanvas, LPage, LTokens.InputBorder,
-    LTokens.ReportPageRadius, LTokens.ReportBorderWidth, LTokens.AlphaOpaque);
-  FRenderer.Text(ACanvas, 'Relatorio de Vendas',
-    TDACComponentStyle.FontFamily, LPage.Left + LTokens.ReportTextInset, LPage.Top + LTokens.ReportTitleTop,
-    LTokens.ReportTitleTextSize, LTokens.InputText, True, LPage.Width - (LTokens.ReportTextInset * 2));
-  FRenderer.Text(ACanvas, 'Periodo: 01/05/2025 a 24/05/2025',
-    TDACComponentStyle.FontFamily, LPage.Left + LTokens.ReportTextInset, LPage.Top + LTokens.ReportSubtitleTop,
-    LTokens.ReportBodyTextSize, LTokens.InputHelper, False, LPage.Width - (LTokens.ReportTextInset * 2));
-  LTop := LPage.Top + LTokens.ReportRowTop;
-  FRenderer.FillRoundRect(ACanvas, TRectF.Create(LPage.Left + LTokens.ReportTextInset, LTop,
-    LPage.Right - LTokens.ReportTextInset, LTop + LTokens.ReportRowHeight),
-    LTokens.PopupBackground, LTokens.ReportRowRadius, LTokens.AlphaOpaque);
-  FRenderer.Text(ACanvas, 'Produto', TDACComponentStyle.FontFamily,
-    LPage.Left + LTokens.ReportTextInset + LTokens.ReportColumnInset, LTop + LTokens.ReportToolbarBaseline - LTokens.ReportColumnInset, LTokens.ReportBodyTextSize, LTokens.InputText, True, LTokens.ReportToolbarPageWidth);
-  FRenderer.Text(ACanvas, 'Valor Total', TDACComponentStyle.FontFamily,
-    LPage.Right - LTokens.ReportValueRight, LTop + LTokens.ReportToolbarBaseline - LTokens.ReportColumnInset, LTokens.ReportBodyTextSize, LTokens.InputText, True, LTokens.ReportToolbarPageWidth);
-  FRenderer.Text(ACanvas, 'Notebook Dell', TDACComponentStyle.FontFamily,
-    LPage.Left + LTokens.ReportTextInset + LTokens.ReportColumnInset, LTop + LTokens.ReportRowHeight * 2, LTokens.ReportBodyTextSize, LTokens.InputText, False, LTokens.ReportTextWidth);
-  FRenderer.Text(ACanvas, 'R$ 48.750,00', TDACComponentStyle.FontFamily,
-    LPage.Right - LTokens.ReportValueRight, LTop + LTokens.ReportRowHeight * 2, LTokens.ReportBodyTextSize, LTokens.InputText, False, LTokens.ReportValueWidth);
+    LToolbar := TRectF.Create(LTokens.ReportBorderWidth / 2, LTokens.ReportBorderWidth / 2, ADest.Width - LTokens.ReportBorderWidth / 2, LTokens.ReportToolbarHeight);
+    FRenderer.FillRoundRect(ACanvas, LToolbar, LTokens.PopupBackground,
+      LTokens.ReportToolbarRadius, LTokens.AlphaOpaque);
+    FRenderer.Text(ACanvas, Format('%d / %d', [FPageIndex, FPageCount]),
+      TDACComponentStyle.FontFamily, LTokens.ReportToolbarPageX, LTokens.ReportToolbarBaseline, LTokens.ReportToolbarTextSize,
+      LTokens.ContainerTitle, True, LTokens.ReportToolbarPageWidth);
+    FRenderer.Text(ACanvas, Format('%d%%', [FZoomPercent]),
+      TDACComponentStyle.FontFamily, ADest.Width - LTokens.ReportToolbarZoomRight, LTokens.ReportToolbarBaseline, LTokens.ReportToolbarTextSize,
+      LTokens.ContainerSubtitle, False, LTokens.ReportToolbarZoomWidth);
+    ACanvas.Save;
+    try
+      ACanvas.ClipRect(TRectF.Create(0, LTokens.ReportToolbarHeight, ADest.Width, ADest.Height));
+      LPage := TRectF.Create((ADest.Width - LTokens.ReportPageWidth) / 2, LTokens.ReportPageTop, (ADest.Width + LTokens.ReportPageWidth) / 2,
+        ADest.Height - LTokens.ReportPageBottomInset);
+      FRenderer.FillRoundRect(ACanvas, LPage, LTokens.InputBackground,
+        LTokens.ReportPageRadius, LTokens.AlphaOpaque);
+      FRenderer.StrokeRoundRect(ACanvas, LPage, LTokens.InputBorder,
+        LTokens.ReportPageRadius, LTokens.ReportBorderWidth, LTokens.AlphaOpaque);
+      FRenderer.Text(ACanvas, 'Relatorio de Vendas',
+        TDACComponentStyle.FontFamily, LPage.Left + LTokens.ReportTextInset, LPage.Top + LTokens.ReportTitleTop,
+        LTokens.ReportTitleTextSize, LTokens.InputText, True, LPage.Width - (LTokens.ReportTextInset * 2));
+      FRenderer.Text(ACanvas, 'Periodo: 01/05/2025 a 24/05/2025',
+        TDACComponentStyle.FontFamily, LPage.Left + LTokens.ReportTextInset, LPage.Top + LTokens.ReportSubtitleTop,
+        LTokens.ReportBodyTextSize, LTokens.InputHelper, False, LPage.Width - (LTokens.ReportTextInset * 2));
+      LTop := LPage.Top + LTokens.ReportRowTop;
+      FRenderer.FillRoundRect(ACanvas, TRectF.Create(LPage.Left + LTokens.ReportTextInset, LTop,
+        LPage.Right - LTokens.ReportTextInset, LTop + LTokens.ReportRowHeight),
+        LTokens.PopupBackground, LTokens.ReportRowRadius, LTokens.AlphaOpaque);
+      FRenderer.Text(ACanvas, 'Produto', TDACComponentStyle.FontFamily,
+        LPage.Left + LTokens.ReportTextInset + LTokens.ReportColumnInset, LTop + LTokens.ReportToolbarBaseline - LTokens.ReportColumnInset, LTokens.ReportBodyTextSize, LTokens.InputText, True, LTokens.ReportToolbarPageWidth);
+      FRenderer.Text(ACanvas, 'Valor Total', TDACComponentStyle.FontFamily,
+        LPage.Right - LTokens.ReportValueRight, LTop + LTokens.ReportToolbarBaseline - LTokens.ReportColumnInset, LTokens.ReportBodyTextSize, LTokens.InputText, True, LTokens.ReportToolbarPageWidth);
+      FRenderer.Text(ACanvas, 'Notebook Dell', TDACComponentStyle.FontFamily,
+        LPage.Left + LTokens.ReportTextInset + LTokens.ReportColumnInset, LTop + LTokens.ReportRowHeight * 2, LTokens.ReportBodyTextSize, LTokens.InputText, False, LTokens.ReportTextWidth);
+      FRenderer.Text(ACanvas, 'R$ 48.750,00', TDACComponentStyle.FontFamily,
+        LPage.Right - LTokens.ReportValueRight, LTop + LTokens.ReportRowHeight * 2, LTokens.ReportBodyTextSize, LTokens.InputText, False, LTokens.ReportValueWidth);
+    finally
+      ACanvas.Restore;
+    end;
   finally
     FRenderer.EndNativeText;
   end;

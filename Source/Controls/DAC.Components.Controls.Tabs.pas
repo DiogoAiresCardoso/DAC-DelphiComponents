@@ -618,7 +618,6 @@ begin
         LTokens.TabsFocusWidth);
     end;
   end;
-  FTextOverlay.Invalidate;
 end;
 
 procedure TDACTabHeaderControl.PaintBoxMouseDown(Sender: TObject;
@@ -1312,7 +1311,8 @@ begin
   R.Inflate(-Tokens.TabsDividerWidth / 2, -Tokens.TabsDividerWidth / 2);
   FChromeRenderer.FillRoundRect(FChromeSurface.Canvas, R, FrameColor, FCornerRadius);
   if FShowContentBorder then
-    FChromeRenderer.StrokeRoundRect(FChromeSurface.Canvas, R, Tokens.TabsDivider,
+    FChromeRenderer.InnerBorder(FChromeSurface.Canvas, TRectF.Create(ContentFrameRect),
+      Tokens.TabsDivider,
       FCornerRadius, Tokens.TabsDividerWidth);
   FChromeSurface.Flush;
   ZeroMemory(@Info, SizeOf(Info));

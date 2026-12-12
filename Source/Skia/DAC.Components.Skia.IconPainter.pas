@@ -34,6 +34,9 @@ type
     constructor Create(const ARenderer: TDACSkiaRenderer);
     destructor Destroy; override;
     procedure ClearCache;
+    procedure DrawPrepared(const ACanvas: ISkCanvas; const ARect: TRectF;
+      const ASvg: ISkSVGDOM);
+    function Prepare(const AKind: TDACIconKind; const AStyle: TDACIconStyle): ISkSVGDOM;
     procedure Draw(const ACanvas: ISkCanvas; const ARect: TRectF;
       const AKind: TDACIconKind; const AStyle: TDACIconStyle); overload;
     procedure Draw(const ACanvas: ISkCanvas; const ARect: TRectF;
@@ -138,7 +141,14 @@ begin
   if AKind = mikNone then
     Exit;
 
-  DrawSvg(ACanvas, ARect, ResolveIcon(AKind, AStyle));
+  DrawPrepared(ACanvas, ARect, Prepare(AKind, AStyle));
+end;
+
+function TDACSkiaIconPainter.Prepare(const AKind: TDACIconKind;
+  const AStyle: TDACIconStyle): ISkSVGDOM;
+begin
+  if (AKind = mikNone) or (AStyle.Alpha = 0) then Exit(nil);
+  Result := ResolveIcon(AKind, AStyle);
 end;
 
 procedure TDACSkiaIconPainter.Draw(const ACanvas: ISkCanvas;
@@ -149,6 +159,14 @@ begin
 end;
 
 procedure TDACSkiaIconPainter.DrawSvg(const ACanvas: ISkCanvas;
+  const ARect: TRectF; const ASvg: ISkSVGDOM);
+begin
+  if (ACanvas = nil) or (ASvg = nil) or ARect.IsEmpty then Exit;
+  ASvg.SetContainerSize(TSizeF.Create(120, 120));
+  DrawPrepared(ACanvas, ARect, ASvg);
+end;
+
+procedure TDACSkiaIconPainter.DrawPrepared(const ACanvas: ISkCanvas;
   const ARect: TRectF; const ASvg: ISkSVGDOM);
 const
   LIconViewBoxSize = 120;
@@ -163,7 +181,6 @@ begin
   LSize := Min(ARect.Width, ARect.Height);
   LScale := LSize / LIconViewBoxSize;
 
-  ASvg.SetContainerSize(TSizeF.Create(LIconViewBoxSize, LIconViewBoxSize));
   ACanvas.Save;
   try
     ACanvas.Translate(ARect.Left + ((ARect.Width - LSize) / 2),
@@ -246,6 +263,9 @@ begin
   if not FIconCache.TryGetValue(LKey, Result) then
   begin
     Result := TSkSVGDOM.Make(SvgSource(AKind, AStyle));
+    if Result = nil then Exit;
+    Result.SetContainerSize(TSizeF.Create(120, 120));
+    if FIconCache.Count >= 64 then FIconCache.Clear;
     FIconCache.Add(LKey, Result);
   end;
 end;

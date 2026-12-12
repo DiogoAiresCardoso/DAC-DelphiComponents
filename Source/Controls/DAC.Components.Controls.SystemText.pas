@@ -52,6 +52,8 @@ type
   TDACSystemTextOverlay = class(TGraphicControl, IDACNativeTextSink)
   private
     FItems: TList<TDACNativeTextDrawItem>;
+    FSuspended: TStack<TList<TDACNativeTextDrawItem>>;
+    FFrameOpen: Boolean;
     FInvalidatePending: Boolean;
     function NativeColor(const AColor: TAlphaColor): TColor;
   protected
@@ -174,6 +176,11 @@ end;
 
 destructor TDACSystemTextOverlay.Destroy;
 begin
+  if Assigned(FSuspended) then
+  begin
+    while FSuspended.Count > 0 do FSuspended.Pop.Free;
+    FSuspended.Free;
+  end;
   FItems.Free;
   inherited;
 end;
@@ -199,8 +206,14 @@ end;
 
 procedure TDACSystemTextOverlay.BeginNativeTextFrame;
 begin
-  FItems.Clear;
-  FInvalidatePending := False;
+  if FFrameOpen then
+  begin
+    if FSuspended = nil then FSuspended := TStack<TList<TDACNativeTextDrawItem>>.Create;
+    FSuspended.Push(FItems);
+    FItems := TList<TDACNativeTextDrawItem>.Create;
+  end
+  else FItems.Clear;
+  FFrameOpen := True;
 end;
 
 procedure TDACSystemTextOverlay.QueueNativeText(
@@ -213,7 +226,16 @@ end;
 
 procedure TDACSystemTextOverlay.EndNativeTextFrame;
 begin
-  if FInvalidatePending then
+  if (FSuspended <> nil) and (FSuspended.Count > 0) then
+  begin
+    FItems.Free;
+    FItems := FSuspended.Pop;
+    Exit;
+  end;
+  FFrameOpen := False;
+  // Sibling graphic controls share the host's paint pass. Only an independent
+  // overlay needs to schedule a new one when its caller supplies new text.
+  if (csSubComponent in ComponentStyle) or FInvalidatePending then
     Exit;
   FInvalidatePending := True;
   Invalidate;

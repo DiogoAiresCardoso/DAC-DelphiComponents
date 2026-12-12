@@ -166,4 +166,4 @@ begin
 end;
 ```
 
-`TFrmConfirmacao` é uma classe de formulário da aplicação. Ao liberar no `finally`, mantenha `caHide` no `OnClose` do diálogo. [Modalidade, sessões manuais e diálogos encadeados](../backdrop/README.md) · [Demo independente](../../demo-backdrop/DACBackdropDemo.dproj)
+`TFrmConfirmacao` é uma classe de formulário da aplicação. Ao liberar no `finally`, mantenha `caHide` no `OnClose` do diálogo. [Modalidade, sessões manuais e diálogos encadeados](../backdrop/README.md) · [Demo oficial](../../demo/README.md)

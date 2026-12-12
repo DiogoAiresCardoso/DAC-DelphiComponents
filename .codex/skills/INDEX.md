@@ -3,6 +3,13 @@
 Esta é a pasta única para skills, memórias e conhecimento estruturado do
 Codex neste checkout.
 
+## Motor de renderização da DAC
+
+O [AGENTS.md](../../AGENTS.md) orienta o uso conjunto das duas skills em toda tarefa deste projeto.
+
+- [dac-motor-skia](dac-motor-skia/SKILL.md) aplica as [premissas de renderização](../../.agents/PREMISSAS_MOTOR_RENDERIZACAO_SKIA.md) à arquitetura e à migração incremental.
+- [dac-auditoria-skia](dac-auditoria-skia/SKILL.md) compara o caminho de pintura com as premissas e orienta os testes exclusivos no [Demo oficial](../../demo/Demo.dproj).
+
 ## Estrutura
 
 - `delphi-components/` e `maxxrural-delphi/`: skills autocontidas; cada pasta

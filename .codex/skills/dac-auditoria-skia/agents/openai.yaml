@@ -1,0 +1,6 @@
+interface:
+  display_name: "Auditoria Skia da DAC"
+  short_description: "Comparar a pintura DAC com as premissas e validar mudanças"
+  default_prompt: "Use $dac-auditoria-skia para mapear a pintura atual e conferir os contratos de renderização da DAC."
+policy:
+  allow_implicit_invocation: true

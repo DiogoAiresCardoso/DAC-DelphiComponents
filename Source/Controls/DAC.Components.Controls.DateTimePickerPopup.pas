@@ -94,6 +94,7 @@ var
   LControls: TDACControlTokens;
 begin
   inherited CreateNew(AOwner);
+  StyleElements := [];
   BorderStyle := bsNone;
   Position := poDesigned;
   PopupMode := pmExplicit;
@@ -103,6 +104,7 @@ begin
   KeyPreview := True;
   FRenderer := TDACSkiaRenderer.Create;
   FPaintBox := TSkPaintBox.Create(Self);
+  FPaintBox.StyleElements := [];
   FPaintBox.Parent := Self;
   FPaintBox.Align := alClient;
   FPaintBox.OnDraw := PaintBoxDraw;

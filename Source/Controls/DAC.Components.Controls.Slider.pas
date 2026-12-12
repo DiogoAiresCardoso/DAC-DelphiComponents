@@ -50,6 +50,7 @@ type
       Shift: TShiftState; X, Y: Integer);
     function ParentSurfaceColor: TAlphaColor;
     function ResolvedFieldState: TDACResolvedFieldState;
+    function TrackRect(AWidth, AHeight: Single): TRectF;
     function Percent: Single;
     function Pixels(const AValue: Integer): Integer;
     procedure SetMaximum(const AValue: Integer);
@@ -326,10 +327,8 @@ begin
   ACanvas.Clear(LSurface);
 
   LCenterY := ADest.Height / 2;
-  LTrackRect := TRectF.Create(Pixels(Round(LTokens.SliderTrackLeft)), LCenterY - Pixels(Round(LTokens.SliderTrackThickness)),
-    ADest.Width - Pixels(Round(LTokens.SliderTrackRightWithValue)), LCenterY + Pixels(Round(LTokens.SliderTrackThickness)));
-  if not FShowValue then
-    LTrackRect.Right := ADest.Width - Pixels(Round(LTokens.SliderTrackRightWithoutValue));
+  LTrackRect := TrackRect(ADest.Width, ADest.Height);
+  if LTrackRect.IsEmpty then Exit;
 
   FRenderer.FillRoundRect(ACanvas, LTrackRect,
     LTokens.SliderTrack, Pixels(Round(LTokens.SliderTrackThickness)),
@@ -524,19 +523,29 @@ begin
     FOnChange(Self);
 end;
 
+function TDACSlider.TrackRect(AWidth, AHeight: Single): TRectF;
+var
+  LTokens: TDACControlTokens;
+  LRight, LThickness: Integer;
+begin
+  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+  if FShowValue then
+    LRight := Pixels(Round(LTokens.SliderTrackRightWithValue))
+  else
+    LRight := Pixels(Round(LTokens.SliderTrackRightWithoutValue));
+  LThickness := Pixels(Round(LTokens.SliderTrackThickness));
+  Result := TRectF.Create(Pixels(Round(LTokens.SliderTrackLeft)), AHeight / 2 - LThickness,
+    AWidth - LRight, AHeight / 2 + LThickness);
+end;
+
 procedure TDACSlider.SetValueFromX(const AX: Integer);
 var
+  LTrack: TRectF;
   LPercent: Single;
-  LRightPadding: Integer;
-  LTrackLeft: Integer;
-  LTrackWidth: Integer;
 begin
-  LTrackLeft := Pixels(Round(TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls.SliderTrackLeft));
-  LRightPadding := Pixels(Round(TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls.SliderTrackRightWithValue));
-  if not FShowValue then
-    LRightPadding := Pixels(Round(TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls.SliderTrackRightWithoutValue));
-  LTrackWidth := Max(1, Width - LTrackLeft - LRightPadding);
-  LPercent := EnsureRange((AX - LTrackLeft) / LTrackWidth, 0, 1);
+  LTrack := TrackRect(Width, Height);
+  if LTrack.IsEmpty then Exit;
+  LPercent := EnsureRange((AX - LTrack.Left) / LTrack.Width, 0, 1);
   Value := FMinimum + Round((FMaximum - FMinimum) * LPercent);
 end;
 

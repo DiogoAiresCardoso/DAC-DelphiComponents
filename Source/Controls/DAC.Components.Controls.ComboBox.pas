@@ -242,6 +242,7 @@ function DACNativeComboBoxEditablePaintDelegations(
 implementation
 
 uses
+  DAC.Components.Skia.BoxComposer,
   DAC.Components.DesignSystem.ColorTokens,
   System.Math,
   Winapi.Windows,
@@ -473,16 +474,9 @@ begin
   FCombo.OnMouseLeave := DoMouseLeave;
   TDACNativeComboBox(FCombo).OnRequestDropDown := NativeRequestDropDown;
 
-  { The form designer must not host the transient HWND used by the runtime
-    ComboBox. This lightweight VCL label presents the streamed value while
-    keeping its text as crisp as the native editor. }
-  FDesignValueLabel := TLabel.Create(Self);
-  FDesignValueLabel.Parent := Self;
-  FDesignValueLabel.SetSubComponent(True);
-  FDesignValueLabel.AutoSize := False;
-  FDesignValueLabel.Transparent := True;
-  FDesignValueLabel.ParentFont := False;
-  FDesignValueLabel.Visible := False;
+  { The same native label presents the designer preview and the closed
+    list value. Editable modes keep the actual editor at runtime. }
+  FDesignValueLabel := TDACFieldTextSupport.CreateValueLabel(Self);
   FDesignValueLabel.OnMouseDown := PaintBoxMouseDown;
   FDesignValueLabel.OnMouseEnter := DoMouseEnter;
   FDesignValueLabel.OnMouseLeave := DoMouseLeave;
@@ -1101,28 +1095,21 @@ var
   LArrowRect: TRectF;
   LBackground: TDACBackgroundStyle;
   LBorder: TDACBorderStyle;
-  LBorderRect: TRectF;
+  LFrame: TDACBoxFrame;
   LChrome: TDACFieldChromeResult;
-  LControlBottom: Single;
   LIconStyle: TDACIconStyle;
   LRect: TRectF;
   LSurface: TAlphaColor;
-  LTop: Single;
   LTokens: TDACControlTokens;
 begin
   if (ACanvas = nil) or (ADest.Width <= 0) or (ADest.Height <= 0) then
     Exit;
 
-  LTop := 0;
-  LControlBottom := Min(ADest.Height, ControlHeight);
-  LBorderRect := FRenderer.SnapRect(TRectF.Create(0, LTop, ADest.Width,
-    LControlBottom), 1);
-  LRect := LBorderRect;
-  LRect.Inflate(-ResolvedTokens.InputBorderInset,
-    -ResolvedTokens.InputBorderInset);
-
-  LSurface := ParentSurfaceColor;
   LTokens := ResolvedTokens;
+  LFrame := TDACBoxFrame.Prepare(ADest.Width, Min(ADest.Height, ControlHeight),
+    LTokens.InputBorderInset);
+  LRect := LFrame.FillBounds;
+  LSurface := ParentSurfaceColor;
   LChrome := TDACFieldChromeResolver.Resolve(ResolvedFieldState, LTokens);
   ACanvas.Clear(LSurface);
 
@@ -1132,17 +1119,17 @@ begin
   LBorder.Alpha := LChrome.BorderAlpha;
   if FVariant = mivUnderlined then
   begin
-    FRenderer.StrokeRoundRect(ACanvas,
-      TRectF.Create(LRect.Left, LRect.Bottom - Pixels(Round(LTokens.ComboBoxUnderlineHeight)), LRect.Right,
-        LRect.Bottom), LBorder.Color, 0, LBorder.Width, LBorder.Alpha);
+    if (LBorder.Width > 0) and not LRect.IsEmpty then
+      FRenderer.StrokeRoundRect(ACanvas,
+        TRectF.Create(LRect.Left, LRect.Bottom - Pixels(Round(LTokens.ComboBoxUnderlineHeight)), LRect.Right,
+          LRect.Bottom), LBorder.Color, 0, LBorder.Width, LBorder.Alpha);
   end
   else
   begin
     LBackground.Color := LChrome.BackgroundColor;
     LBackground.Radius := FCornerRadius;
     LBackground.Alpha := LChrome.BackgroundAlpha;
-    FBackgroundPainter.Draw(ACanvas, LRect, LBackground);
-    FBorderPainter.Draw(ACanvas, LBorderRect, LBorder);
+    LFrame.Draw(ACanvas, FBackgroundPainter, FBorderPainter, LBackground, LBorder);
   end;
 
   LArrowRect := TRectF.Create(LRect.Right - Pixels(Round(LTokens.ComboBoxIconColumnWidth)),

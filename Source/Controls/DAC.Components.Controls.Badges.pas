@@ -414,7 +414,6 @@ var
   LPadding: Single;
   LRadius: Single;
   LRect: TRectF;
-  LScale: Single;
   LTextColor: TAlphaColor;
   LTextLeft: Single;
   LTextRight: Single;
@@ -427,11 +426,10 @@ begin
   try
 
   LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
-  LScale := LTokens.BorderWidth;
   ACanvas.Clear(ParentSurfaceColor);
-  LRect := FRenderer.SnapRect(TRectF.Create(0, 0, ADest.Width, ADest.Height), LScale);
-  LRect.Inflate(-(LTokens.BorderWidth / 2) / LScale,
-    -(LTokens.BorderWidth / 2) / LScale);
+  LRect := FRenderer.SnapRect(TRectF.Create(0, 0, ADest.Width, ADest.Height), 1);
+  LRect.Inflate(-(LTokens.BorderWidth / 2),
+    -(LTokens.BorderWidth / 2));
   LRadius := Pixels(FCornerRadius);
   if FKind = mbkPill then
     LRadius := LRect.Height / 2;
@@ -444,7 +442,8 @@ begin
   LBorder := BorderColor;
   FRenderer.FillRoundRect(ACanvas, LRect, LBackground, LRadius, LAlpha);
   if BorderAlpha > 0 then
-    FRenderer.StrokeRoundRect(ACanvas, LRect, LBorder, LRadius,
+    FRenderer.InnerBorder(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height),
+      LBorder, LRadius,
       Pixels(Round(LTokens.BorderWidth)), BorderAlpha);
 
   LPadding := Pixels(ContentPadding);

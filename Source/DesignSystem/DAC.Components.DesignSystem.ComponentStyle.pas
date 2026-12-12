@@ -70,6 +70,7 @@ type
 implementation
 
 uses
+  System.Classes,
   System.Math,
   System.SysUtils,
   System.TypInfo,
@@ -104,11 +105,10 @@ begin
   if ARoot = nil then
     Exit;
 
-  if ARoot is TLabel then
+  if (ARoot is TLabel) and not (csSubComponent in ARoot.ComponentStyle) then
   begin
-    { A native label has no ThemeMode. Inside the explicit gallery/page scope
-      it represents default content text, while semantic/accent text remains a
-      TDACSystemText owned by the component layer. }
+    { Only page labels inherit this generic color. An internal label gets
+      its color and typography from its owning component's state. }
     TLabel(ARoot).ParentFont := False;
     TLabel(ARoot).Font.Name := TDACComponentStyle.FontFamily;
     TLabel(ARoot).Font.Size := TDACComponentStyle.TextSize;

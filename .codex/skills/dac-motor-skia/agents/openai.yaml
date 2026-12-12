@@ -1,0 +1,6 @@
+interface:
+  display_name: "Motor Skia da DAC"
+  short_description: "Planejar e implementar a renderização Skia na suíte DAC"
+  default_prompt: "Use $dac-motor-skia para preparar a migração de um componente DAC de acordo com as premissas locais."
+policy:
+  allow_implicit_invocation: true

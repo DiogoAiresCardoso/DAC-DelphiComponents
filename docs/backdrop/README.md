@@ -229,33 +229,13 @@ a máscara é uma janela especializada, não é necessário registrar um novo
 
 ## Demonstração e validação
 
-Execute na raiz do repositório:
+No [Demo oficial](../../demo/README.md), abra **Mensagens** e escolha **Abrir confirmação**.
+O formulário [Demo.Confirmacao](../../demo/Demo.Confirmacao.dfm) usa um contêiner, uma
+mensagem modal e dois botões DAC. O formulário principal apresenta a janela com
+`ShowModalWithBackdrop` e libera o diálogo em `finally`.
 
-```powershell
-.\tools\test-backdrop.ps1
-```
-
-O script compila os testes Win32, executa as verificações, compila a demonstração
-e verifica sua inicialização. Aceita `-BdsRoot`, `-SkiaRoot`, `-OutputDirectory`
-e `-SkipDemo`. O alvo local é Delphi 10.2 Tokyo e Skia4Delphi da mesma instalação
-da suíte. A demonstração pode ser aberta pelo projeto
-`demo-backdrop/DACBackdropDemo.dproj` ou pelo executável gerado em
-`Build/Backdrop/Demo/DACBackdropDemo.exe`. Também está na aba **Backdrop** da
-galeria oficial. Seu manifesto de DPI pertence somente ao executável de exemplo.
-
-Resultados e limites efetivamente observados estão em [validation.md](validation.md).
-
-Os exemplos incluem modal simples, três níveis, mensagem própria,
-`CreateMessageDialog`, painel, janela inteira, opacidade por abertura, sessão
-manual, fechamento recusado e exceção em `OnShow`. Há `TEdit`, seletores VCL,
-`TDBGrid` com dados locais, controles DAC e um desenho Skia.
-
-Verificações automatizadas incluem geometria, clipping, coordenadas negativas,
-eventos de movimento/visibilidade, alvo sem área, recriação de HWND, escalas
-96/120/144/192, resultados modais, três níveis, cancelamento, Enter, recusa de
-fechamento, falha em `OnShow`, restauração, encerramento fora de ordem, componentes
-independentes, streaming DFM, liberação em worker e repetição com contagem de
-recursos GDI/USER. Consulte os logs gerados para o resultado efetivamente obtido.
+A verificação integrada exercita os resultados dos botões e o encerramento da
+sessão ao cancelar o modal. [Resultados anteriores](validation.md) são históricos.
 
 Homologação física ainda deve conferir Alt+Tab, troca para outro aplicativo,
 combos/calendários/menus abertos, arraste, maximização/minimização e monitores

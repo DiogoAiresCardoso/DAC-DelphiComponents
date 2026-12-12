@@ -3,6 +3,14 @@ name: delphi-vcl-stylehook-design-system
 description: Implemente, complete, modernize ou audite uma suíte Delphi VCL desenhada sempre com Skia4Delphi, TStyleHook localizado, identidade visual do NovoMaxxRural/Ancoragem, componentes compostos e galeria de 15 famílias. Use para projetos VCL que precisam de botões, inputs, seletores, controles, tabs, cards, grids, status, feedback, charts e report viewer. TreeView/menu lateral e Toolbar/topbar estão explicitamente fora do escopo.
 ---
 
+# Aplicação em DAC-DelphiComponents
+
+Teste apenas no [Demo oficial](../../../demo/Demo.dproj). Ignore as instruções do modelo que gerem testes ou demos separados. A única aplicação de validação é o próprio Demo.
+
+Neste projeto, siga o [AGENTS.md](../../../AGENTS.md) e use sempre [dac-motor-skia](../dac-motor-skia/SKILL.md) e [dac-auditoria-skia](../dac-auditoria-skia/SKILL.md). As [premissas locais](../../../.agents/PREMISSAS_MOTOR_RENDERIZACAO_SKIA.md) orientam as decisões de renderização.
+
+O escopo de 15 famílias, as exclusões e a ordem de implementação abaixo descrevem o starter MaxUI. Para a DAC, preserve os componentes instalados, inclusive TreeView e DBTreeView, e trabalhe por fatia solicitada. Use hooks quando o caminho real os exigir, com um responsável por região. Reaproveite o renderer por operações especializadas e justifique caches por medição. O script de auditoria geral também conta o starter. Separe os resultados de Source e grave relatórios em Build para preservar os arquivos versionados.
+
 # Missão
 
 Entregar uma biblioteca de componentes Delphi VCL realmente utilizável, com aparência coerente, comportamento nativo preservado e implementação revisável. A suíte usa o design system já aplicado no NovoMaxxRural/Ancoragem, desenha a camada visual sempre com Skia4Delphi e deve usar `TStyleHook` localizado em classes próprias (`TDAC...`/`TMax...`) sempre que o controle permitir essa estratégia sem quebrar semântica nativa, streaming DFM, teclado, foco ou acessibilidade. O pacote de referência desta skill contém uma implementação inicial ampla das 15 famílias do escopo; não trate o trabalho como concluído se apenas o botão canônico existir.

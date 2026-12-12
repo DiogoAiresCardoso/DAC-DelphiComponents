@@ -4,7 +4,7 @@
 
 > Histórico do demo anterior à galeria reconstruída. Para desenvolvimento e uso
 > atuais, consulte o [manual consolidado](README.md), o [capítulo de operação](manual/07-demo-operacao.md)
-> e o [README do executável](../../demo-charts/README.md). Os cenários e a API descritos
+> e o [guia da galeria oficial](../../demo/README.md). Os cenários e a API descritos
 > abaixo não devem substituir as fixtures e a API Options atuais.
 
 `demo-charts\DACChartsDemo.dproj` e um aplicativo VCL exclusivo para a

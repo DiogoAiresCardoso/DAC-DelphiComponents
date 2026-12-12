@@ -31,7 +31,6 @@ type
   TDACSkiaBorderPainter = class
   private
     FRenderer: TDACSkiaRenderer;
-    function InsetRect(const ARect: TRectF; const AInset: Single): TRectF;
   public
     constructor Create(const ARenderer: TDACSkiaRenderer);
     procedure Draw(const ACanvas: ISkCanvas; const ARect: TRectF;
@@ -116,28 +115,12 @@ begin
   FRenderer := ARenderer;
 end;
 
-function TDACSkiaBorderPainter.InsetRect(const ARect: TRectF;
-  const AInset: Single): TRectF;
-begin
-  Result := TRectF.Create(ARect.Left + AInset, ARect.Top + AInset,
-    ARect.Right - AInset, ARect.Bottom - AInset);
-end;
-
 procedure TDACSkiaBorderPainter.Draw(const ACanvas: ISkCanvas;
   const ARect: TRectF; const AStyle: TDACBorderStyle);
-var
-  LRect: TRectF;
 begin
-  if (FRenderer = nil) or (ACanvas = nil) or (AStyle.Width <= 0) or
-    (AStyle.Alpha = DACOpacityTransparent) then
-    Exit;
-
-  { Match TDACChart's raster rule: center the stroke inside its physical
-    bounds.  An odd one-pixel stroke therefore stays on the half-pixel grid,
-    while a two-pixel chart/card outline lands on whole pixels. }
-  LRect := InsetRect(ARect, AStyle.Width / 2);
-  FRenderer.StrokeRoundRect(ACanvas, LRect, AStyle.Color, AStyle.Radius,
-    AStyle.Width, AStyle.Alpha);
+  if FRenderer <> nil then
+    FRenderer.InnerBorder(ACanvas, ARect, AStyle.Color, AStyle.Radius,
+      AStyle.Width, AStyle.Alpha);
 end;
 
 procedure TDACSkiaBorderPainter.Draw(const ACanvas: ISkCanvas;

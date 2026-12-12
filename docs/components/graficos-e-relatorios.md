@@ -20,7 +20,7 @@ grafico.LoadJSON(
 );
 ```
 
-Para alterar várias opções pela API tipada, use `BeginUpdate` e `EndUpdate` com `try/finally`. `SaveJSON` permite inspecionar a configuração resultante. [Manual técnico](../charts/README.md) · [API tipada](../charts/manual/11-api-tipada.md) · [Demo de gráficos](../../demo-charts/README.md)
+Para alterar várias opções pela API tipada, use `BeginUpdate` e `EndUpdate` com `try/finally`. `SaveJSON` permite inspecionar a configuração resultante. [Manual técnico](../charts/README.md) · [API tipada](../charts/manual/11-api-tipada.md) · [Demo oficial](../../demo/README.md)
 
 ## TDACStatusTimelineChart
 

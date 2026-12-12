@@ -159,10 +159,9 @@ primeiro adapter cujo `Supports` aceite a fonte. Sem adapter, gera erro controla
 não navega silenciosamente o dataset da aplicação.
 
 O adapter deve retornar um cursor independente, que o componente libera depois da
-leitura. Os exemplos de [demo](../../../demo-charts/DACChartsDemo.ClientDataSetAdapter.pas)
-e [testes](../../../Tests/DACComponentsCharts.ClientDataSetAdapter.pas) usam
-`CloneCursor(Source, False, False)` para ClientDataSet. Registram na inicialização,
-desregistram e liberam o adapter na finalização. Aplicações consumidoras precisam
+leitura. Para ClientDataSet, o adaptador pode usar `CloneCursor(Source, False, False)`.
+Registre o adaptador na inicialização e remova o registro antes de liberá-lo.
+O [Demo oficial](../../../demo/README.md) usa séries declaradas no DFM. Aplicações consumidoras precisam
 incluir/implementar seu adapter; não há registro universal implícito.
 
 A leitura inicia em `First`, percorre campos e constrói snapshot JSON:

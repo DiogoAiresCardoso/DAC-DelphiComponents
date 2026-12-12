@@ -135,26 +135,26 @@ begin
     Exit;
   FRenderer.BeginNativeText(FTextOverlay);
   try
-  LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
-  ACanvas.Clear(ParentSurfaceColor);
-  LRect := TRectF.Create(LTokens.BorderWidth / 2, LTokens.BorderWidth / 2,
-    ADest.Width - (LTokens.BorderWidth / 2), ADest.Height - (LTokens.BorderWidth / 2));
-  FRenderer.FillRoundRect(ACanvas, LRect, LTokens.StatusBackground,
-    LTokens.StatusBarRadius, LTokens.AlphaOpaque);
-  FRenderer.StrokeRoundRect(ACanvas, LRect, LTokens.StatusBorder,
-    LTokens.StatusBarRadius, LTokens.BorderWidth, LTokens.AlphaOpaque);
-  LPaint := TSkPaint.Create(TSkPaintStyle.Fill);
-  LPaint.AntiAlias := True;
-  LPaint.Color := LTokens.StatusIndicator;
-  ACanvas.DrawCircle(LTokens.StatusBarInset, ADest.Height / 2,
-    LTokens.StatusBarIndicatorRadius, LPaint);
-  FRenderer.Text(ACanvas, FLeftText, TDACComponentStyle.FontFamily,
-    LTokens.StatusBarInset + LTokens.StatusBarLeftTextOffset, LTokens.StatusBarTextBaseline,
-    LTokens.StatusBarTextSize, LTokens.StatusText, False,
-    (ADest.Width / 2) - LTokens.StatusBarRightTextInset - LTokens.StatusBarLeftTextOffset);
-  FRenderer.Text(ACanvas, FRightText, TDACComponentStyle.FontFamily,
-    ADest.Width / 2, LTokens.StatusBarTextBaseline, LTokens.StatusBarTextSize, LTokens.StatusTextSecondary, False,
-    (ADest.Width / 2) - LTokens.StatusBarRightTextInset);
+    LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
+    ACanvas.Clear(ParentSurfaceColor);
+    LRect := TRectF.Create(LTokens.BorderWidth / 2, LTokens.BorderWidth / 2,
+      ADest.Width - (LTokens.BorderWidth / 2), ADest.Height - (LTokens.BorderWidth / 2));
+    FRenderer.FillRoundRect(ACanvas, LRect, LTokens.StatusBackground,
+      LTokens.StatusBarRadius, LTokens.AlphaOpaque);
+    FRenderer.InnerBorder(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height), LTokens.StatusBorder,
+      LTokens.StatusBarRadius, LTokens.BorderWidth, LTokens.AlphaOpaque);
+    LPaint := TSkPaint.Create(TSkPaintStyle.Fill);
+    LPaint.AntiAlias := True;
+    LPaint.Color := LTokens.StatusIndicator;
+    ACanvas.DrawCircle(LTokens.StatusBarInset, ADest.Height / 2,
+      LTokens.StatusBarIndicatorRadius, LPaint);
+    FRenderer.Text(ACanvas, FLeftText, TDACComponentStyle.FontFamily,
+      LTokens.StatusBarInset + LTokens.StatusBarLeftTextOffset, LTokens.StatusBarTextBaseline,
+      LTokens.StatusBarTextSize, LTokens.StatusText, False,
+      (ADest.Width / 2) - LTokens.StatusBarRightTextInset - LTokens.StatusBarLeftTextOffset);
+    FRenderer.Text(ACanvas, FRightText, TDACComponentStyle.FontFamily,
+      ADest.Width / 2, LTokens.StatusBarTextBaseline, LTokens.StatusBarTextSize, LTokens.StatusTextSecondary, False,
+      (ADest.Width / 2) - LTokens.StatusBarRightTextInset);
   finally
     FRenderer.EndNativeText;
   end;

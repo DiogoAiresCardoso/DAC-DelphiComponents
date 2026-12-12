@@ -567,12 +567,12 @@ begin
 
   ACanvas.Clear(ParentSurfaceColor);
   LRect := TRectF.Create(0, 0, ADest.Width, ADest.Height);
-  LRect := FRenderer.SnapRect(LRect, LTokens.GridContainerBorderWidth);
+  LRect := FRenderer.SnapRect(LRect, 1);
   LRect.Inflate(-(LTokens.GridContainerBorderWidth / 2),
     -(LTokens.GridContainerBorderWidth / 2));
   FRenderer.FillRoundRect(ACanvas, LRect, LBackground, Pixels(FCornerRadius),
     LTokens.AlphaOpaque);
-  FRenderer.StrokeRoundRect(ACanvas, LRect,
+  FRenderer.InnerBorder(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height),
     TDACComponentColors.Normalize(FBorderColor), Pixels(FCornerRadius),
     LTokens.GridContainerBorderWidth, LTokens.AlphaOpaque);
 end;

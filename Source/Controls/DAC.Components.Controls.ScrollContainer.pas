@@ -352,21 +352,19 @@ procedure TDACScrollContainer.PaintBoxDraw(Sender: TObject;
 var
   LBackground: TAlphaColor;
   LRect: TRectF;
-  LScale: Single;
   LTokens: TDACControlTokens;
 begin
   LTokens := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
   LBackground := ResolvedBackgroundColor;
 
-  LScale := LTokens.ScrollContainerBorderWidth;
 
   ACanvas.Clear(ParentSurfaceColor);
-  LRect := FRenderer.SnapRect(TRectF.Create(0, 0, ADest.Width, ADest.Height), LScale);
+  LRect := FRenderer.SnapRect(TRectF.Create(0, 0, ADest.Width, ADest.Height), 1);
   LRect.Inflate(-(LTokens.ScrollContainerBorderWidth / 2),
     -(LTokens.ScrollContainerBorderWidth / 2));
   FRenderer.FillRoundRect(ACanvas, LRect, LBackground, FCornerRadius,
     LTokens.AlphaOpaque);
-  FRenderer.StrokeRoundRect(ACanvas, LRect,
+  FRenderer.InnerBorder(ACanvas, TRectF.Create(0, 0, ADest.Width, ADest.Height),
     TDACComponentColors.Normalize(FBorderColor), FCornerRadius,
     LTokens.ScrollContainerBorderWidth, LTokens.AlphaOpaque);
 end;

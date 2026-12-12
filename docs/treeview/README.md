@@ -11,19 +11,10 @@ exclusivamente no componente data-aware.
 
 ## Uso na galeria oficial
 
-Abra `demo/Demo.dproj` e selecione **TreeView**. O exemplo inicia no modo de
-objetos do consumidor. **Criar itens manuais** demonstra `Add` e `AddChild`;
-**Carregar objetos** volta ao catálogo plano, com filhos deliberadamente
-fornecidos antes dos pais.
-
-O formulário compartilhado está em `demo-treeview/TreeView.Demo.Main.pas` e seu
-DFM. Seus objetos pertencem ao formulário, que limpa os itens antes de liberá-los.
-Não há regras financeiras no componente nem no exemplo.
-
-Também há um executável independente em `demo-treeview/DACTreeViewDemo.dproj`,
-com o mesmo formulário. O script gera `Build/TreeView/PlainDemo/DACTreeViewDemo.exe`.
-Seu manifest define consciência de DPI somente nesse processo; o componente
-não modifica a política de DPI da aplicação hospedeira.
+No [Demo oficial](../../demo/README.md), abra **Árvores**. O exemplo manual e o
+exemplo vinculado a dados mostram as mesmas categorias lado a lado. A unit
+[Demo.Dados](../../demo/Demo.Dados.pas) monta a hierarquia com `Add` e `AddChild`.
+Os botões de expansão e recolhimento operam nas duas árvores.
 
 ## Criação manual no estilo VCL
 
@@ -196,22 +187,14 @@ DFM. Referências de objetos externos não são serializadas. A paleta permanece
 
 ## Compilação e evidências
 
-Use `tools/test-treeview.ps1` para compilar e executar a bateria do novo
-componente, as regressões do DBTreeView e os alvos oficiais previstos pelo
-script. As saídas ficam sob `Build/TreeView`; os fontes instalados de Skia e as
-configurações do Windows/IDE não precisam ser alterados.
-
-O parâmetro `-Physical` acrescenta o teste de interface com `SendInput` na
-janela criada pelo próprio executável de teste. Ele verifica o primeiro plano
-antes de enviar entradas e requer uma sessão interativa que permita injeção de
-entrada; caso contrário, falha explicitamente, sem substituir por mensagens
-simuladas. O teste padrão permanece automatizado/offscreen.
+Use o [fluxo oficial](../../demo/README.md). O modo `-validar-skia` exercita as
+duas árvores no mesmo processo da galeria.
 
 Os resultados executados devem distinguir testes automatizados, renderização
 offscreen em 96/144/192 DPI lógico, interação física e instalação manual na IDE.
 Uma imagem offscreen não comprova teclado físico nem DPI real de monitor.
 
-Veja [a validação executada](validation.md) para números, comandos e limites.
+Veja [a validação histórica](validation.md) para números, comandos e limites.
 
 O ajuste de cabecalho possui [relatorio proprio](showheader-validation.md),
 com os resultados de ambas as classes de arvore.

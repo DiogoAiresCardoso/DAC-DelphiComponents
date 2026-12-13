@@ -3,9 +3,9 @@ unit DAC.Components.WindowFrame;
 interface
 
 uses
-  System.Types, Winapi.Windows, DAC.Components.TitleBarLayout,
+  System.Types, System.SysUtils, System.Skia, Winapi.Windows, DAC.Components.TitleBarLayout,
   DAC.Components.DesignSystem.WindowTheme, DAC.Components.Skia.RasterSurface,
-  DAC.Components.Skia.Renderer;
+  DAC.Components.Skia.IconPainter, DAC.Components.Skia.Renderer;
 
 type
   TDACWindowFrame = class
@@ -19,9 +19,15 @@ type
     FDisabled: TDACBarActions;
     FHot, FPressed: TDACBarAction;
     FFont: HFONT;
+    FIcons: TDACSkiaIconPainter;
+    FLogo, FThemeIcon: ISkSVGDOM;
+    FLogoSvg: string;
+    FLogoWidth: Integer;
+    FThemeCommand: TProc;
     FIcon: HICON;
     FDpi: Integer;
-    FMaximized, FPainting: Boolean;
+    FMaximized, FPainting, FExpanded: Boolean;
+    FNormalExtra: Integer;
     function LocalPoint(L: LPARAM; Client: Boolean): TPoint;
     function ScreenRect(const R: TRect): TRect;
     function Prepare: Boolean;
@@ -31,6 +37,11 @@ type
   public
     constructor Create(AWindow: HWND);
     destructor Destroy; override;
+    property ThemeCommand: TProc read FThemeCommand write FThemeCommand;
+    procedure SetExpanded(Enabled: Boolean; Recreating: Boolean = False);
+    procedure AdjustClient(const Outer: TRect; var Client: TRect);
+    procedure SetLogo(const ASvg: string; AWidth: Integer);
+    function LogoRect: TRect;
     procedure SetPalette(const APalette: TDACWindowPalette);
     procedure Paint;
     procedure Cancel;
@@ -41,15 +52,15 @@ type
 implementation
 
 uses
-  System.Math, System.SysUtils, Winapi.Messages, Winapi.CommCtrl,
+  System.Math, Winapi.Messages, Winapi.CommCtrl, DAC.Components.DesignSystem.IconAssets,
   DAC.Components.WindowDwm, DAC.Components.Skia.TitleBarPainter,
   DAC.Components.DesignSystem.ColorTokens;
 
 const
   HitCodes: array[TDACBarAction] of Integer =
-    (HTNOWHERE, HTMINBUTTON, HTMAXBUTTON, HTHELP, HTCLOSE);
+    (HTNOWHERE, HTMINBUTTON, HTMAXBUTTON, HTHELP, HTCLOSE, HTBORDER);
   Commands: array[TDACBarAction] of UINT =
-    (0, SC_MINIMIZE, SC_MAXIMIZE, SC_CONTEXTHELP, SC_CLOSE);
+    (0, SC_MINIMIZE, SC_MAXIMIZE, SC_CONTEXTHELP, SC_CLOSE, 0);
 
 constructor TDACWindowFrame.Create(AWindow: HWND);
 begin
@@ -62,13 +73,126 @@ end;
 destructor TDACWindowFrame.Destroy;
 begin
   if FFont <> 0 then DeleteObject(FFont);
+  FIcons.Free;
   FBuffer.Free;
   FRenderer.Free;
   inherited;
 end;
 
-procedure TDACWindowFrame.SetPalette(const APalette: TDACWindowPalette);
+procedure TDACWindowFrame.AdjustClient(const Outer: TRect; var Client: TRect);
+var
+  NativeHeight, Extra: Integer;
 begin
+  if not FExpanded or IsIconic(FWindow) then Exit;
+  NativeHeight := Client.Top - Outer.Top;
+  // The maximized resize band lies outside the workspace. Only the visible
+  // part of the caption receives additional padding.
+  if IsZoomed(FWindow) then Dec(NativeHeight, Max(0, Client.Left - Outer.Left));
+  if NativeHeight <= 0 then Exit;
+  Extra := TDACTitleLayout.ExpandedHeight(NativeHeight) - NativeHeight;
+  if not IsZoomed(FWindow) then FNormalExtra := Extra;
+  Inc(Client.Top, Min(Extra, Max(0, Client.Height)));
+end;
+
+function RestoredCaptionHeight(W: HWND): Integer;
+type
+  TAdjustForDpi = function(var R: TRect; Style: DWORD; Menu: BOOL;
+    ExStyle, Dpi: DWORD): BOOL; stdcall;
+var
+  Adjust: TAdjustForDpi;
+  Style, ExStyle: DWORD;
+  R: TRect;
+begin
+  // Only needed if the first measurement is made while maximized or minimized.
+  Style := DWORD(GetWindowLong(W, GWL_STYLE)) and not (WS_MINIMIZE or WS_MAXIMIZE);
+  ExStyle := DWORD(GetWindowLong(W, GWL_EXSTYLE));
+  R := Rect(0, 0, 100, 100);
+  @Adjust := GetProcAddress(GetModuleHandle('user32.dll'), 'AdjustWindowRectExForDpi');
+  if Assigned(Adjust) and Adjust(R, Style, False, ExStyle, DACWindowDpi(W)) then Exit(-R.Top);
+  if AdjustWindowRectEx(R, Style, False, ExStyle) then Exit(-R.Top);
+  Result := 0;
+end;
+
+procedure TDACWindowFrame.SetExpanded(Enabled, Recreating: Boolean);
+const
+  Flags = SWP_FRAMECHANGED or SWP_NOZORDER or SWP_NOOWNERZORDER or
+    SWP_NOMOVE or SWP_NOACTIVATE;
+var
+  Outer: TRect;
+  Origin: TPoint;
+  Delta, NativeHeight: Integer;
+  Placement: TWindowPlacement;
+begin
+  if (FExpanded = Enabled) or not GetWindowRect(FWindow, Outer) then Exit;
+  if Enabled then
+  begin
+    if IsIconic(FWindow) or IsZoomed(FWindow) then
+      NativeHeight := RestoredCaptionHeight(FWindow)
+    else
+    begin
+      Origin := Point(0, 0);
+      if not ClientToScreen(FWindow, Origin) then Exit;
+      NativeHeight := Origin.Y - Outer.Top;
+    end;
+    if NativeHeight <= 0 then Exit;
+    FNormalExtra := TDACTitleLayout.ExpandedHeight(NativeHeight) - NativeHeight;
+  end;
+  FExpanded := Enabled;
+  Delta := FNormalExtra;
+  if not Enabled then Delta := -Delta;
+  // VCL creates a replacement handle with the previous outer dimensions.
+  if Recreating then Delta := 0;
+  if IsIconic(FWindow) or IsZoomed(FWindow) then
+  begin
+    Placement := Default(TWindowPlacement);
+    Placement.length := SizeOf(Placement);
+    if (Delta <> 0) and GetWindowPlacement(FWindow, @Placement) then
+    begin
+      Inc(Placement.rcNormalPosition.Bottom, Delta);
+      SetWindowPlacement(FWindow, @Placement);
+    end;
+    SetWindowPos(FWindow, 0, 0, 0, 0, 0, Flags or SWP_NOSIZE);
+  end
+  else
+    SetWindowPos(FWindow, 0, 0, 0, Outer.Width, Max(1, Outer.Height + Delta), Flags);
+end;
+
+procedure TDACWindowFrame.SetLogo(const ASvg: string; AWidth: Integer);
+begin
+  if (ASvg = FLogoSvg) and (AWidth = FLogoWidth) then Exit;
+  FLogo := nil;
+  FLogoSvg := ASvg;
+  FLogoWidth := EnsureRange(AWidth, 0, 256);
+end;
+
+function TDACWindowFrame.LogoRect: TRect;
+begin
+  if IsIconic(FWindow) then Exit(Default(TRect));
+  Result := ScreenRect(FLayout.LogoRect);
+end;
+
+procedure TDACWindowFrame.SetPalette(const APalette: TDACWindowPalette);
+var
+  Style: TDACIconStyle;
+  Svg: string;
+begin
+  if (FLogoSvg <> '') and (FLogoWidth > 0) and
+    ((FLogo = nil) or (FPalette.Logo <> APalette.Logo)) then
+  begin
+    Svg := StringReplace(FLogoSvg, 'currentColor',
+      '#' + IntToHex(Cardinal(APalette.Logo) and $FFFFFF, 6), [rfReplaceAll]);
+    FLogo := TSkSVGDOM.Make(Svg);
+    if FLogo <> nil then FLogo.SetContainerSize(TSizeF.Create(FLogoWidth, 16));
+  end;
+  if Assigned(FThemeCommand) then
+  begin
+    if FIcons = nil then FIcons := TDACSkiaIconPainter.Create(FRenderer);
+    Style.Alpha := 255;
+    Style.Color := APalette.Glyph;
+    if APalette.Dark then FThemeIcon := FIcons.Prepare(mikThemeSun, Style)
+    else FThemeIcon := FIcons.Prepare(mikThemeMoon, Style);
+  end
+  else FThemeIcon := nil;
   if FPalette.Family <> APalette.Family then FDpi := 0;
   FPalette := APalette;
 end;
@@ -94,7 +218,7 @@ var
   A: TDACBarAction;
   P: TPoint;
   Bounds: TRect;
-  Dpi, Offset: Integer;
+  Dpi, Offset, LogoWidth: Integer;
   Menu: HMENU;
   State: UINT;
   Font: HFONT;
@@ -107,9 +231,11 @@ begin
   OffsetRect(FClient, P.X-FWindowRect.Left, P.Y-FWindowRect.Top);
   if (FClient.Top <= 0) or (FWindowRect.Width <= 0) then Exit;
   Dpi := DACWindowDpi(FWindow);
+  LogoWidth := 0;
+  if Assigned(FLogo) then LogoWidth := FLogoWidth;
   if Dpi <> FDpi then
   begin
-    Font := CreateFont(-MulDiv(13, Dpi, 96), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0,
+    Font := CreateFont(-MulDiv(15, Dpi, 96), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0,
       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
       DEFAULT_PITCH, PChar(FPalette.Family));
     if Font = 0 then RaiseLastOSError;
@@ -136,7 +262,7 @@ begin
       if (Style and WS_MINIMIZEBOX) = 0 then Include(FDisabled, tbaMinimize);
       if (Style and WS_MAXIMIZEBOX) = 0 then Include(FDisabled, tbaMaximize);
     end;
-    if (ExStyle and WS_EX_DLGMODALFRAME) = 0 then
+    if (LogoWidth = 0) and ((ExStyle and WS_EX_DLGMODALFRAME) = 0) then
     begin
       FIcon := SendMessage(FWindow, WM_GETICON, ICON_SMALL, 0);
       if FIcon = 0 then FIcon := SendMessage(FWindow, WM_GETICON, ICON_BIG, 0);
@@ -155,8 +281,9 @@ begin
             Include(FDisabled, A);
         end;
   end;
+  if Assigned(FThemeCommand) and (FThemeIcon <> nil) then Include(Actions, tbaTheme);
   FLayout := TDACTitleLayout.Prepare(Bounds, Dpi, Actions, FIcon <> 0,
-    (ExStyle and WS_EX_RTLREADING) <> 0);
+    (ExStyle and WS_EX_RTLREADING) <> 0, LogoWidth);
   Result := not Bounds.IsEmpty;
 end;
 
@@ -168,7 +295,7 @@ begin
   AButtons := Default(TDACButtonRects);
   if not Prepare then Exit;
   ATitle := ScreenRect(FLayout.TextRect);
-  for A := tbaMinimize to tbaClose do AButtons[A] := ScreenRect(FLayout.Buttons[A]);
+  for A := tbaMinimize to High(TDACBarAction) do AButtons[A] := ScreenRect(FLayout.Buttons[A]);
 end;
 
 procedure TDACWindowFrame.PaintText(DC: HDC);
@@ -219,7 +346,7 @@ begin
     T := FClient.Top;
     FBuffer.EnsureSize(W, T+1);
     TDACTitleBarPainter.Draw(FBuffer.Surface.Canvas, FRenderer, FLayout,
-      FPalette, FDisabled, FHot, FPressed, FMaximized);
+      FPalette, FDisabled, FHot, FPressed, FMaximized, FLogo, FIcons, FThemeIcon);
     FRenderer.FillRoundRect(FBuffer.Surface.Canvas, RectF(0,T,W,T+1), FPalette.Surround, 0);
     Memory := FBuffer.BeginNativeText;
     PaintText(Memory);
@@ -246,7 +373,7 @@ end;
 
 procedure TDACWindowFrame.TitleBarInfo(L: LPARAM);
 const
-  Slots: array[TDACBarAction] of Byte = (0, 2, 3, 4, 5);
+  Slots: array[TDACBarAction] of Byte = (0, 2, 3, 4, 5, 0);
 var
   Info: PTitleBarInfoEx;
   A: TDACBarAction;
@@ -325,7 +452,8 @@ begin
         A := FLayout.ActionAt(P);
         if A in FDisabled then Value := HTBORDER
         else if A <> tbaNone then Value := HitCodes[A]
-        else if FLayout.IconRect.Contains(P) then Value := HTSYSMENU
+        else if FLayout.IconRect.Contains(P) or (FLayout.LogoRect.Contains(P) and
+          ((GetWindowLongPtr(FWindow, GWL_STYLE) and WS_SYSMENU) <> 0)) then Value := HTSYSMENU
         else Value := HTCAPTION;
       end;
     WM_NCMOUSEMOVE:
@@ -374,6 +502,11 @@ begin
         Cancel;
         Paint;
         if (A <> WasPressed) or (A in FDisabled) then Exit;
+        if A = tbaTheme then
+        begin
+          if Assigned(FThemeCommand) then FThemeCommand();
+          Exit;
+        end;
         Command := Commands[A];
         if (A = tbaMaximize) and IsZoomed(FWindow) then Command := SC_RESTORE;
         // Run VCL close queries, main-form minimize and modal semantics.

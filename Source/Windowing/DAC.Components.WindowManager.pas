@@ -6,6 +6,7 @@ uses
   Vcl.Forms, DAC.Components.TitleBarLayout, DAC.Components.WindowSession;
 
 type
+  TDACWindowBranding = DAC.Components.WindowSession.TDACWindowBranding;
   TDACWindowInfo = DAC.Components.WindowSession.TDACWindowInfo;
   TDACWindowFilter = reference to function(AForm: TCustomForm): Boolean;
 
@@ -13,7 +14,9 @@ type
   TDACWindowManager = class sealed
   public
     class procedure Install(AMode: TDACWindowMode = dwmNative;
-      const AFilter: TDACWindowFilter = nil); static;
+      const AFilter: TDACWindowFilter = nil); overload; static;
+    class procedure Install(AMode: TDACWindowMode; const ABranding: TDACWindowBranding;
+      const AFilter: TDACWindowFilter = nil); overload; static;
     class procedure Uninstall; static;
     class procedure SetMode(AMode: TDACWindowMode); static;
     class procedure Refresh; static;
@@ -34,6 +37,7 @@ type
     FOwner: TComponent;
     FMode: TDACWindowMode;
     FFilter: TDACWindowFilter;
+    FBranding: TDACWindowBranding;
     FGeneration: Cardinal;
     FStopping: Boolean;
     procedure Found(AForm: TCustomForm; W: HWND);
@@ -92,7 +96,7 @@ begin
   if FStopping or FWindows.ContainsKey(W) then Exit;
   if Assigned(FFilter) and not FFilter(AForm) then Exit;
   Inc(FGeneration);
-  S := CreateWindowSession(W, FGeneration, Released);
+  S := CreateWindowSession(W, FGeneration, Released, FBranding);
   FWindows.Add(W, S);
   if not S.Attach then
   begin
@@ -119,10 +123,17 @@ end;
 class procedure TDACWindowManager.Install(AMode: TDACWindowMode;
   const AFilter: TDACWindowFilter);
 begin
+  Install(AMode, Default(TDACWindowBranding), AFilter);
+end;
+
+class procedure TDACWindowManager.Install(AMode: TDACWindowMode;
+  const ABranding: TDACWindowBranding; const AFilter: TDACWindowFilter);
+begin
   RequireUI;
   if Service <> nil then Exit;
   Service := TDACWindowService.Create(AMode, AFilter);
   try
+    Service.FBranding := ABranding;
     Service.Start;
   except
     on E: Exception do

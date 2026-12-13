@@ -39,6 +39,16 @@ TDACWindowManager.Install(dwmSkia,
   end);
 ```
 
+## Marca e troca de tema
+
+A sobrecarga `TDACWindowManager.Install(dwmSkia, GalleryBranding)` recebe um `TDACWindowBranding`. O [Demo](../../demo/Demo.Principal.pas) define a marca uma vez em `GalleryBranding`. Em cada janela elegível, o Skia apresenta o SVG da aplicação no espaço do ícone. O Windows continua responsável pela legenda. O menu do sistema permanece acessível pela marca nas janelas com esse menu.
+
+- `LogoSvg` recebe o SVG em memória. O valor `currentColor` acompanha a cor definida pelo Design System. No tema claro, o fundo é branco e a marca verde. No escuro, a faixa é verde com marca e legenda brancas.
+- `LogoWidth` descreve a largura proporcional a 16 unidades lógicas de altura. Em janelas estreitas, a barra prioriza os comandos nativos e o título.
+- `ToggleTheme` é uma ação opcional da aplicação. Somente a tela principal exibe a lua ou o sol. A ação deve continuar válida enquanto o serviço estiver instalado. No Demo, o mesmo comando responde a Ctrl+Shift+T.
+
+A chamada original sem configuração de marca continua usando o ícone do hospedeiro. Os modos nativo e do sistema conservam o desenho da barra pelo Windows.
+
 ## O que acontece ao abrir uma tela
 
 - O [gerenciador](../../Source/Windowing/DAC.Components.WindowManager.pas) consulta os formulários existentes com identificador alocado. Inscreve um único ouvinte no tema da aplicação. Preserva os eventos da VCL, os DFMs e os registros de compatibilidade das barras de rolagem.
@@ -49,7 +59,9 @@ TDACWindowManager.Install(dwmSkia,
 
 ## Desenho e comandos
 
-A [moldura](../../Source/Windowing/DAC.Components.WindowFrame.pas) usa a área não cliente já calculada pelo Windows. A DAC mantém `WS_CAPTION`, `WM_NCCALCSIZE`, a área útil, o título e o ícone da aplicação. O ícone verde pertence exclusivamente ao Demo. A altura segue a métrica nativa da janela.
+No modo `dwmSkia`, a [moldura](../../Source/Windowing/DAC.Components.WindowFrame.pas) usa 140% da altura visível da barra nativa, com arredondamento ao pixel mais próximo. O cálculo parte da resposta original a `WM_NCCALCSIZE` em pixels da janela. O redimensionamento usa a mesma área para o desenho, o arraste e os botões. O SVG substitui o ícone apenas na pintura da barra personalizada.
+
+Em tamanho normal, o serviço amplia a altura externa para preservar o espaço dos controles e desfaz o acréscimo ao desligar. Recriar o identificador não acumula altura. Na maximização, os limites da área de trabalho permanecem fixos. O acréscimo ocupa parte da área interna e desconsidera a borda de redimensionamento que fica fora da tela. As opções nativa e do sistema mantêm as métricas do Windows.
 
 O [Design System](../../Source/DesignSystem/DAC.Components.DesignSystem.WindowTheme.pas) define cores, tipografia e estados. O [layout](../../Source/Core/DAC.Components.TitleBarLayout.pas) calcula os mesmos retângulos para desenho, cliques e `WM_GETTITLEBARINFOEX`. O [pintor](../../Source/Skia/DAC.Components.Skia.TitleBarPainter.pas) usa a superfície raster do motor. O Windows desenha o título com reticências e preserva caracteres como `&`.
 
@@ -61,7 +73,19 @@ Execute `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-o
 
 A [validação integrada](../../demo/Demo.ValidacaoJanela.pas) cobre o filtro, a instalação e a retirada repetidas, a falha parcial do DWM, as duas paletas, o tamanho do cliente, a posição do cabeçalho, o popup, o modal, a recriação, os comandos dos botões por mensagens e o veto ao fechamento. Consulta nomes, ações e estados pelo MSAA e aciona Fechar por essa API. As geometrias de 96, 120, 144 e 192 DPI são verificadas em memória.
 
-## Evidências da execução em 12/12/2026
+## Verificação da altura no Demo
+
+Em Win32 Debug e Release, a barra passou de 31 para 43 pixels na galeria, de 26 para 36 no diálogo e de 23 para 32 na janela maximizada. A galeria em tamanho normal manteve 764 pixels de altura útil e o diálogo manteve 192. A validação conferiu a faixa adicional de arraste e fechamento, o cancelamento do clique de tema, a alternância dos modos durante a maximização e a restauração das dimensões após recriar a janela.
+
+## Verificação da marca no Demo
+
+Os builds Win32 Debug e Release passaram com 22 capturas das páginas e 14 da moldura por configuração. A validação acionou a troca de tema pela barra nos dois sentidos, verificou o acesso ao menu pela marca e confirmou que apenas a janela principal exibe o botão de tema. As capturas compactas exercitam uma largura temporária de 540 unidades lógicas e conferem a restauração da janela.
+
+Na validação de 13/12/2026, alternar entre a moldura nativa e a da DAC preservou o estado da janela minimizada ou oculta e suas dimensões ao reexibir. Soltar o mouse fora do botão Fechar cancelou a ação e liberou a captura. O Demo Release também passou ao iniciar com `-janela-nativa` e `-janela-sistema`.
+
+Nos três ciclos de criação de janelas, a variação de objetos GDI foi de +2, 0 e 0 em Debug e Release. A variação de USER foi de +1, −1 e 0. Os três ciclos de navegação terminaram sem variação de GDI e USER em ambas as configurações. Os contadores abrangem o processo e a amostra é curta.
+
+## Evidências da execução anterior à integração da marca em 12/12/2026
 
 No Delphi 10.2 Tokyo, os pacotes combinado, runtime e design e o Demo passaram em Win32 Debug e Release. Cada configuração gerou 22 imagens de páginas e 12 evidências da moldura. As seis associações registradas em cada execução ocorreram com a janela ainda invisível, antes da exibição e da primeira mensagem de pintura não cliente observada. O teste rejeita a associação tardia. O Windows expôs Minimizar, Maximizar e Fechar no MSAA e respeitou o veto ao fechamento invocado por essa API.
 

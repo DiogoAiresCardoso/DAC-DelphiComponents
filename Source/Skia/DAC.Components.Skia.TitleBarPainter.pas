@@ -6,7 +6,7 @@ uses
   System.Skia,
   DAC.Components.TitleBarLayout,
   DAC.Components.DesignSystem.WindowTheme,
-  DAC.Components.Skia.Renderer;
+  DAC.Components.Skia.IconPainter, DAC.Components.Skia.Renderer;
 
 type
   TDACTitleBarPainter = class sealed
@@ -14,7 +14,8 @@ type
     class procedure Draw(const C: ISkCanvas; R: TDACSkiaRenderer;
       const Layout: TDACTitleLayout; const Palette: TDACWindowPalette;
       const Disabled: TDACBarActions; Hot, Pressed: TDACBarAction;
-      Maximized: Boolean); static;
+      Maximized: Boolean; const Logo: ISkSVGDOM = nil; Icons: TDACSkiaIconPainter = nil;
+      const ThemeIcon: ISkSVGDOM = nil); static;
   end;
 
 implementation
@@ -27,13 +28,14 @@ uses
 class procedure TDACTitleBarPainter.Draw(const C: ISkCanvas; R: TDACSkiaRenderer;
   const Layout: TDACTitleLayout; const Palette: TDACWindowPalette;
   const Disabled: TDACBarActions; Hot, Pressed: TDACBarAction;
-  Maximized: Boolean);
+  Maximized: Boolean; const Logo: ISkSVGDOM; Icons: TDACSkiaIconPainter;
+  const ThemeIcon: ISkSVGDOM);
 var
   A: TDACBarAction;
   Box: TRect;
   Face: TRectF;
   Ink, Fill: TAlphaColor;
-  X, Y, D, S, Weight: Single;
+  X, Y, D, S, Weight, DividerX: Single;
   procedure Line(X1, Y1, X2, Y2: Single);
   begin
     R.DrawLine(C, PointF(X1, Y1), PointF(X2, Y2), Ink, Weight);
@@ -41,10 +43,29 @@ var
 begin
   S := Layout.Dpi / 96;
   C.Clear(Palette.Background);
-  Weight := Max(1.0, S * 1.15);
+  Weight := Max(1.25, S * 1.4);
   R.FillRoundRect(C, RectF(0, Layout.Bounds.Bottom - Max(1, Round(S)),
     Layout.Bounds.Right, Layout.Bounds.Bottom), Palette.Border, 0);
-  for A := tbaMinimize to tbaClose do
+  Box := Layout.LogoRect;
+  if not Box.IsEmpty and (Logo <> nil) then
+  begin
+    C.Save;
+    try
+      C.Translate(Box.Left, Box.Top);
+      C.Scale(Box.Height / 16, Box.Height / 16);
+      Logo.Render(C);
+    finally
+      C.Restore;
+    end;
+    if Palette.Dark then
+    begin
+      if Layout.RTL then DividerX := Box.Left - 12*S
+      else DividerX := Box.Right + 12*S;
+      R.FillRoundRect(C, RectF(Round(DividerX), Box.Top, Round(DividerX)+Max(1,Round(S)),
+        Box.Bottom), Palette.Divider, 0);
+    end;
+  end;
+  for A := tbaMinimize to High(TDACBarAction) do
   begin
     Box := Layout.Buttons[A];
     if Box.IsEmpty then Continue;
@@ -65,7 +86,16 @@ begin
     X := Box.CenterPoint.X + 0.5;
     Y := Box.CenterPoint.Y + 0.5;
     if (A = Pressed) and (A = Hot) then Y := Y + S;
-    D := Min(Round(5*S), Min(Box.Width, Box.Height) div 3);
+    if (A = tbaTheme) and (Icons <> nil) then
+    begin
+      D := Min(Round(11*S), Box.Height div 2);
+      Icons.DrawPrepared(C, RectF(X-D,Y-D,X+D,Y+D), ThemeIcon);
+      if Layout.RTL then DividerX := Box.Left else DividerX := Box.Right-1;
+      R.FillRoundRect(C, RectF(DividerX,Box.CenterPoint.Y-D+2*S,
+        DividerX+Max(1, Round(S)), Box.CenterPoint.Y+D-2*S), Palette.Divider, 0);
+      Continue;
+    end;
+    D := Min(Round(5.5*S), Min(Box.Width, Box.Height) div 3);
     if D < 1 then Continue;
     case A of
       tbaMinimize: Line(X-D, Y, X+D, Y);

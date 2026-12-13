@@ -3,7 +3,7 @@ unit DAC.Components.WindowSession;
 interface
 
 uses
-  Winapi.Windows, DAC.Components.TitleBarLayout;
+  System.SysUtils, Winapi.Windows, DAC.Components.TitleBarLayout;
 
 type
   // Times are performance counter ticks on this UI thread. A zero means
@@ -14,11 +14,17 @@ type
     Updates: Cardinal;
   end;
 
+  TDACWindowBranding = record
+    LogoSvg: string;
+    LogoWidth: Integer; // Width in logical units for a height of 16
+    ToggleTheme: TProc; // Optional action on the main form only
+  end;
+
   TDACWindowInfo = record
     Mode: TDACWindowMode;
     Generation: Cardinal;
     Timing: TDACWindowTiming;
-    CaptionRect: TRect;
+    CaptionRect, LogoRect: TRect;
     Buttons: TDACButtonRects;
   end;
   TDACWindowRelease = procedure(W: HWND) of object;
@@ -31,12 +37,14 @@ type
   end;
 
 function CreateWindowSession(W: HWND; AGeneration: Cardinal;
-  ARelease: TDACWindowRelease): IDACWindowSession;
+  ARelease: TDACWindowRelease): IDACWindowSession; overload;
+function CreateWindowSession(W: HWND; AGeneration: Cardinal;
+  ARelease: TDACWindowRelease; const ABranding: TDACWindowBranding): IDACWindowSession; overload;
 
 implementation
 
 uses
-  System.Classes, System.SysUtils, System.Types, Winapi.Messages, Winapi.CommCtrl,
+  System.Classes, System.Types, Winapi.Messages, Winapi.CommCtrl,
   Vcl.Forms, Vcl.Controls, Vcl.Themes,
   DAC.Components.DesignSystem.Theme, DAC.Components.DesignSystem.WindowTheme,
   DAC.Components.WindowFrame, DAC.Components.WindowDwm;
@@ -46,6 +54,7 @@ type
   TDACWindowSession = class(TInterfacedObject, IDACWindowSession)
   private
     FWindow: HWND;
+    FBranding: TDACWindowBranding;
     FGeneration: Cardinal;
     FTiming: TDACWindowTiming;
     FRelease: TDACWindowRelease;
@@ -99,12 +108,19 @@ end;
 
 function CreateWindowSession(W: HWND; AGeneration: Cardinal;
   ARelease: TDACWindowRelease): IDACWindowSession;
+begin
+  Result := CreateWindowSession(W, AGeneration, ARelease, Default(TDACWindowBranding));
+end;
+
+function CreateWindowSession(W: HWND; AGeneration: Cardinal;
+  ARelease: TDACWindowRelease; const ABranding: TDACWindowBranding): IDACWindowSession;
 var
   S: TDACWindowSession;
 begin
   S := TDACWindowSession.Create;
   Result := S;
   S.FWindow := W;
+  S.FBranding := ABranding;
   S.FGeneration := AGeneration;
   S.FRelease := ARelease;
   S.FDwm.Attach(W);
@@ -138,6 +154,7 @@ begin
   begin
     if Assigned(FFrame) then FFrame.Cancel;
     FDwm.Restore;
+    if Assigned(FFrame) then FFrame.SetExpanded(False);
     if Changed then RedrawWindow(FWindow, nil, 0, RDW_INVALIDATE or RDW_FRAME);
   end;
 end;
@@ -178,6 +195,7 @@ procedure TDACWindowSession.Apply(Repaint: Boolean);
 var
   Target, Previous: TDACWindowMode;
   Colors: TDACWindowPalette;
+  Control: TWinControl;
 begin
   if FBusy or not FAttached then Exit;
   FBusy := True;
@@ -196,12 +214,22 @@ begin
       if Target = dwmSkia then
       begin
         if FFrame = nil then FFrame := TDACWindowFrame.Create(FWindow);
+        if (Application.MainForm <> nil) and (FindControl(FWindow) = Application.MainForm) then
+          FFrame.ThemeCommand := FBranding.ToggleTheme
+        else FFrame.ThemeCommand := nil;
+        FFrame.SetLogo(FBranding.LogoSvg, FBranding.LogoWidth);
         FFrame.SetPalette(Colors);
         if not FDwm.UseCustomFrame then Target := dwmNative;
       end;
       if (Target = dwmNative) and not FDwm.ApplyColors(Colors) then Target := dwmSystem;
     end;
     FMode := Target;
+    if FAttached and (FFrame <> nil) and ((Previous = dwmSkia) <> (Target = dwmSkia)) then
+    begin
+      Control := FindControl(FWindow);
+      FFrame.SetExpanded(Target = dwmSkia, (Target = dwmSkia) and Assigned(Control) and
+        (csRecreating in Control.ControlState));
+    end;
     if FTiming.Applied = 0 then QueryPerformanceCounter(FTiming.Applied);
   finally
     FBusy := False;
@@ -221,6 +249,7 @@ begin
   FMode := dwmSystem;
   if FFrame <> nil then FFrame.Cancel;
   FDwm.Restore;
+  if FFrame <> nil then FFrame.SetExpanded(False);
   RedrawWindow(FWindow, nil, 0, RDW_INVALIDATE or RDW_FRAME);
 end;
 
@@ -246,16 +275,31 @@ begin
   Result.Mode := FMode;
   Result.Generation := FGeneration;
   Result.Timing := FTiming;
-  if FMode = dwmSkia then FFrame.GetRects(Result.CaptionRect, Result.Buttons);
+  if FMode = dwmSkia then
+  begin
+    FFrame.GetRects(Result.CaptionRect, Result.Buttons);
+    Result.LogoRect := FFrame.LogoRect;
+  end;
 end;
 
 function TDACWindowSession.ProcessMessage(Msg: UINT; W: WPARAM; L: LPARAM): LRESULT;
+var
+  Outer: TRect;
 begin
   if Msg = WM_NCDESTROY then
   begin
     DetachCore(True);
     if Assigned(FRelease) then FRelease(FWindow);
     Exit(DefSubclassProc(FWindow, Msg, W, L));
+  end;
+  if (Msg = WM_NCCALCSIZE) and (L <> 0) and FAttached and (FFrame <> nil) then
+  begin
+    // Both message variants start with the proposed window rectangle.
+    // Compute from the native reply every time, including SWP_FRAMECHANGED.
+    Outer := PRect(L)^;
+    Result := DefSubclassProc(FWindow, Msg, W, L);
+    if FAttached then FFrame.AdjustClient(Outer, PRect(L)^);
+    Exit;
   end;
   if FBusy or not FAttached then Exit(DefSubclassProc(FWindow, Msg, W, L));
   if (Msg = WM_SHOWWINDOW) and (W <> 0) and (FTiming.Shown = 0) then

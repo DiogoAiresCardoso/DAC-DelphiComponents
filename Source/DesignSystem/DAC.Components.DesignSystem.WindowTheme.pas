@@ -10,6 +10,8 @@ type
   TDACWindowPalette = record
     Background, Title, Border, Surround, Glyph, DisabledGlyph: TAlphaColor;
     Hover, Pressed, Danger, OnDanger: TAlphaColor;
+    Logo, Divider: TAlphaColor;
+    Dark: Boolean;
     Family: string;
     class function Resolve(AMode: TDACThemeMode; AActive: Boolean): TDACWindowPalette; static;
   end;
@@ -40,24 +42,32 @@ var
 begin
   T := TDACComponentStyle.Resolve(AMode).Tokens.Controls;
   Result.Family := TDACComponentStyle.FontFamily;
-  Result.Background := T.ContainerHeaderBackground;
+  Result.Dark := TDACThemeManager.ResolveMode(AMode) = dtmDark;
   Result.Surround := T.ContainerSuiteBackground;
-  Result.Title := T.ContainerTitle;
-  Result.Border := T.ContainerSuiteBorder;
-  if AActive then
+  if Result.Dark then
   begin
-    Result.Background := Mix(Result.Background, T.InputFocus, 8);
-    Result.Border := Mix(Result.Border, T.InputFocus, 28);
+    Result.Background := $FF006B49;
+    if not AActive then Result.Background := Mix(Result.Background, Result.Surround, 18);
+    Result.Title := $FFFFFFFF;
+    Result.Logo := Result.Title;
+    Result.Border := Mix(Result.Background, Result.Surround, 30);
+    Result.Divider := Mix(Result.Background, Result.Title, 55);
+    Result.Hover := Mix(Result.Background, Result.Title, 14);
+    Result.Pressed := Mix(Result.Background, Result.Title, 25);
   end
   else
   begin
-    Result.Background := Mix(Result.Background, T.ContainerSuiteBackground, 60);
-    Result.Title := Mix(Result.Title, Result.Background, 28);
+    Result.Background := $FFFFFFFF;
+    Result.Title := T.ContainerTitle;
+    Result.Logo := $FF00714D;
+    Result.Border := T.ContainerSuiteBorder;
+    Result.Divider := Mix(Result.Background, Result.Title, 30);
+    Result.Hover := Mix(Result.Background, Result.Logo, 10);
+    Result.Pressed := Mix(Result.Background, Result.Logo, 20);
   end;
+  if not AActive then Result.Title := Mix(Result.Title, Result.Background, 18);
   Result.Glyph := Result.Title;
-  Result.DisabledGlyph := T.InputDisabledText;
-  Result.Hover := Mix(Result.Background, T.InputFocus, 19);
-  Result.Pressed := Mix(Result.Background, T.InputFocus, 34);
+  Result.DisabledGlyph := Mix(Result.Background, Result.Title, 44);
   Result.Danger := T.ButtonDangerBackground;
   Result.OnDanger := T.ButtonDangerText;
 end;

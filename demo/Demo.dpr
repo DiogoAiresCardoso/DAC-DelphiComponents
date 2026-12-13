@@ -24,10 +24,11 @@ begin
   if FindCmdLineSwitch('janela-nativa') then
     TDACWindowManager.Install(dwmNative)
   else if not FindCmdLineSwitch('janela-sistema') then
-    TDACWindowManager.Install(dwmSkia);
+    TDACWindowManager.Install(dwmSkia, GalleryBranding);
   try
     Application.CreateForm(TForm1, Form1);
     TDACWindowManager.Refresh;
+    Form1.ConfigureGalleryTitle;
     if FindCmdLineSwitch('validar-skia') then
       try
         ValidarGaleria(Form1);

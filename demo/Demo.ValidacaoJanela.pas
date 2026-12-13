@@ -74,6 +74,21 @@ begin
   Check(GetCapture <> W, 'captura retida');
 end;
 
+procedure CheckReleaseOutside(W: HWND; const Info: TDACWindowInfo; Probe: TWindowCheck);
+var
+  P: TPoint;
+begin
+  Probe.TriedClose := False;
+  P := Info.Buttons[tbaClose].CenterPoint;
+  SendMessage(W, WM_NCLBUTTONDOWN, HTCLOSE, PackPoint(P));
+  Check(GetCapture = W, 'captura de fechar');
+  P := Info.CaptionRect.CenterPoint;
+  Winapi.Windows.ScreenToClient(W, P);
+  SendMessage(W, WM_MOUSEMOVE, MK_LBUTTON, PackPoint(P));
+  SendMessage(W, WM_LBUTTONUP, 0, PackPoint(P));
+  Check((GetCapture <> W) and not Probe.TriedClose, 'soltar fora de fechar');
+end;
+
 var
   DwmWrites: Integer;
   DwmRestored: Boolean;
@@ -125,6 +140,18 @@ begin
   Check(Probe.TriedClose and AForm.Visible, 'veto ao fechar por MSAA');
 end;
 
+function TitleHeight(W: HWND): Integer;
+var
+  R: TRect;
+  P: TPoint;
+begin
+  Check(GetWindowRect(W, R), 'limites para altura da barra');
+  P := Point(0, 0);
+  Check(Winapi.Windows.ClientToScreen(W, P), 'origem para altura da barra');
+  Result := P.Y - R.Top;
+  if IsZoomed(W) then Dec(Result, P.X - R.Left);
+end;
+
 procedure CheckLayout;
 const
   DPIs: array[0..3] of Integer = (96, 120, 144, 192);
@@ -133,6 +160,9 @@ var
   L: TDACTitleLayout;
   RTL: Boolean;
 begin
+  Check((TDACTitleLayout.ExpandedHeight(31) = 43) and
+    (TDACTitleLayout.ExpandedHeight(26) = 36) and
+    (TDACTitleLayout.ExpandedHeight(0) = 0), 'altura de 140 por cento');
   for D in DPIs do
     for RTL in [False, True] do
     begin
@@ -143,6 +173,15 @@ begin
       Check(L.ActionAt(L.Buttons[tbaMaximize].CenterPoint) = tbaMaximize, 'maximizar');
       Check(L.ActionAt(L.Buttons[tbaMinimize].CenterPoint) = tbaMinimize, 'minimizar');
       Check(L.ActionAt(L.TextRect.CenterPoint) = tbaNone, 'arraste');
+      L := TDACTitleLayout.Prepare(Rect(0, 0, MulDiv(640,D,96), MulDiv(36,D,96)),
+        D, [tbaMinimize, tbaMaximize, tbaClose, tbaTheme], True, RTL, 48);
+      Check(L.IconRect.IsEmpty and not L.LogoRect.IsEmpty, 'logo substitui icone');
+      Check(not L.TextRect.IntersectsWith(L.LogoRect) and
+        not L.TextRect.IntersectsWith(L.Buttons[tbaTheme]), 'limites de marca e tema');
+      Check(L.ActionAt(L.Buttons[tbaTheme].CenterPoint) = tbaTheme, 'alternar tema');
+      L := TDACTitleLayout.Prepare(Rect(0, 0, 80, 28), D, [tbaTheme, tbaClose], True, RTL, 48);
+      Check(L.Buttons[tbaTheme].IsEmpty and L.LogoRect.IsEmpty and
+        L.IconRect.IsEmpty and not L.Buttons[tbaClose].IsEmpty, 'prioridade dos comandos');
       L := TDACTitleLayout.Prepare(Rect(0, 0, 80, 28), D, [tbaClose], False, RTL);
       Check(L.Buttons[tbaMaximize].IsEmpty and not L.Buttons[tbaClose].IsEmpty,
         'dialogo estreito');
@@ -188,6 +227,33 @@ begin
   finally
     B.Free;
   end;
+end;
+
+// Capture the actual non-client surface at a smaller width for close review.
+// The temporary width applies only while saving the caption, never to a DFM.
+procedure CaptureCompactTitle(Form: TForm1; const Directory, Suffix: string);
+var
+  Original: TRect;
+  MinWidth: Integer;
+  Info: TDACWindowInfo;
+begin
+  if not FindCmdLineSwitch('capturar') then Exit;
+  Original := Form.BoundsRect;
+  MinWidth := Form.Constraints.MinWidth;
+  try
+    Form.Constraints.MinWidth := 0;
+    Form.Width := Min(Form.Width, MulDiv(540, DACWindowDpi(Form.Handle), 96));
+    Application.ProcessMessages;
+    Check(TDACWindowManager.TryGetInfo(Form, Info) and
+      not Info.LogoRect.IsEmpty and not Info.Buttons[tbaTheme].IsEmpty and
+      not Info.CaptionRect.IntersectsWith(Info.Buttons[tbaTheme]), 'barra compacta');
+    Capture(Form.Handle, Directory, 'titulo-' + Suffix, True);
+  finally
+    Form.Constraints.MinWidth := MinWidth;
+    Form.BoundsRect := Original;
+    Application.ProcessMessages;
+  end;
+  Check(Form.BoundsRect = Original, 'restauracao da largura da galeria');
 end;
 
 procedure WaitForWindowAnimation;
@@ -239,6 +305,10 @@ begin
       Check(TDACWindowManager.TryGetInfo(D, Info), 'modal sem sessao');
       LogSession(Log, D, Info);
       Check(Info.Mode = dwmSkia, 'modal sem barra DAC');
+      Log.Add(Format('frame modal height=%d client=%d', [TitleHeight(D.Handle), D.ClientHeight]));
+      Check((D.ClientHeight = 192) and (Info.Buttons[tbaClose].Height = TitleHeight(D.Handle)),
+        'altura util do modal e area do botao');
+      Check(not Info.LogoRect.IsEmpty and Info.Buttons[tbaTheme].IsEmpty, 'logo do modal');
       Check(Info.Buttons[tbaMaximize].IsEmpty, 'modal tem maximizar');
       Check(Hit(D.Handle, Info.Buttons[tbaClose]) = HTCLOSE, 'fechar do modal');
       Capture(D.Handle, Directory, 'dialogo-' + Suffix, False);
@@ -256,7 +326,7 @@ end;
 procedure ValidateWindows(AForm: TForm1; ALog: TStrings; const ADirectory: string);
 var
   LMode: TDACThemeMode;
-  LClient, LTop: TRect;
+  LClient, LTop, LBand: TRect;
   LInfo: TDACWindowInfo;
   LProbe: TWindowCheck;
   LDialog: TConfirmacaoPedido;
@@ -266,7 +336,7 @@ var
   LStartGdi, LStartUser: Integer;
   LTitle: TTitleBarInfoEx;
   LMenu: HMENU;
-  I, LCount: Integer;
+  I, LCount, LNativeHeight, LStartupHeight, LFormHeight, LFormClient: Integer;
 begin
   CheckLayout;
   CheckRollback(AForm.Handle);
@@ -281,8 +351,14 @@ begin
     Exit;
   end;
   Check(LInfo.Mode = dwmSkia, 'modo inicial da galeria');
+  Check(AForm.Caption = 'Galeria de componentes', 'titulo sem repeticao da marca');
+  LStartupHeight := TitleHeight(AForm.Handle);
   TDACWindowManager.Uninstall;
   TDACWindowManager.Uninstall;
+  LNativeHeight := TitleHeight(AForm.Handle);
+  ALog.Add(Format('frame native=%d custom=%d client=%d after=%d',
+    [LNativeHeight, LStartupHeight, LClient.Height, AForm.ClientHeight]));
+  Check(LStartupHeight = MulDiv(LNativeHeight, 140, 100), 'altura inicial da barra');
   Check(TDACWindowManager.SessionCount = 0, 'encerramento');
   TDACWindowManager.Install(dwmSkia,
     function(Form: TCustomForm): Boolean
@@ -292,7 +368,7 @@ begin
   Check(not TDACWindowManager.TryGetInfo(AForm, LInfo), 'filtro de exclusao');
   TDACWindowManager.Uninstall;
   Check(AForm.ClientRect = LClient, 'cliente depois de desligar');
-  TDACWindowManager.Install(dwmObserve);
+  TDACWindowManager.Install(dwmObserve, GalleryBranding);
   Check(TDACWindowManager.TryGetInfo(AForm, LInfo) and (LInfo.Mode = dwmObserve),
     'observacao sem pintura');
   TDACWindowManager.SetMode(dwmNative);
@@ -304,6 +380,7 @@ begin
   Capture(AForm.Handle, ADirectory, 'barra-nativa', True);
   TDACWindowManager.SetMode(dwmSkia);
   Check(TDACWindowManager.TryGetInfo(AForm, LInfo), 'modo Skia');
+  Check(TitleHeight(AForm.Handle) = LStartupHeight, 'altura apos nova instalacao');
   LCount := TDACWindowManager.SessionCount;
   TDACWindowManager.Install(dwmSkia);
   Check(TDACWindowManager.SessionCount = LCount, 'instalacao repetida');
@@ -316,17 +393,38 @@ begin
       if LMode = dtmLight then LProbe.Suffix := 'claro' else LProbe.Suffix := 'escuro';
       Check(TDACWindowManager.TryGetInfo(AForm, LInfo), 'sessao antes do tema');
       LUpdates := LInfo.Timing.Updates;
-      AForm.ApplyTheme(LMode);
+      Check(not LInfo.LogoRect.IsEmpty and not AForm.TopBar.Visible, 'marca unica da galeria');
+      Check(Hit(AForm.Handle, LInfo.LogoRect) = HTSYSMENU, 'menu da marca');
+      ClickCaption(AForm.Handle, LInfo.Buttons[tbaTheme], HTBORDER);
+      Check(TDACThemeManager.ApplicationMode = LMode, 'clique de tema');
       AForm.Update;
       Application.ProcessMessages;
       Check(TDACWindowManager.TryGetInfo(AForm, LInfo), 'sessao ausente');
       Check(LInfo.Mode = dwmSkia, 'modo DAC indisponivel');
       Check(LInfo.Timing.Updates = LUpdates + 1, 'quantidade de notificacoes de tema');
       Check((AForm.ClientRect = LClient) and (AForm.TopBar.BoundsRect = LTop), 'area util alterada');
+      Check((TitleHeight(AForm.Handle) = LStartupHeight) and
+        (LInfo.Buttons[tbaClose].Height = LStartupHeight) and
+        (LInfo.Buttons[tbaTheme].Height = LStartupHeight), 'altura dos comandos');
+      Check(Abs(LInfo.LogoRect.CenterPoint.Y - LInfo.CaptionRect.CenterPoint.Y) <= 1,
+        'alinhamento da marca');
       Check(Hit(AForm.Handle, LInfo.Buttons[tbaClose]) = HTCLOSE, 'fechar');
       Check(Hit(AForm.Handle, LInfo.Buttons[tbaMaximize]) = HTMAXBUTTON, 'maximizar');
       Check(Hit(AForm.Handle, LInfo.Buttons[tbaMinimize]) = HTMINBUTTON, 'minimizar');
       Check(Hit(AForm.Handle, LInfo.CaptionRect) = HTCAPTION, 'arraste');
+      // Exercise the newly added strip, below the old native caption.
+      LBand := LInfo.Buttons[tbaClose];
+      Inc(LBand.Top, LNativeHeight);
+      Check(not LBand.IsEmpty and (Hit(AForm.Handle, LBand) = HTCLOSE), 'faixa extra de fechar');
+      LBand := LInfo.CaptionRect;
+      Inc(LBand.Top, LNativeHeight);
+      Check(not LBand.IsEmpty and (Hit(AForm.Handle, LBand) = HTCAPTION), 'faixa extra de arraste');
+      LBand := LInfo.Buttons[tbaTheme];
+      Inc(LBand.Top, LNativeHeight);
+      ClickCaption(AForm.Handle, LBand, HTBORDER, True);
+      Check(TDACThemeManager.ApplicationMode = LMode, 'cancelar na faixa extra');
+      ALog.Add('PASS altura, arraste e comandos na faixa adicional ' + LProbe.Suffix);
+      ALog.Add('PASS logo e comando de tema ' + LProbe.Suffix);
       Capture(AForm.Handle, ADirectory, 'galeria-' + LProbe.Suffix, False);
       Capture(AForm.Handle, ADirectory, 'barra-' + LProbe.Suffix, True);
       LTitle := Default(TTitleBarInfoEx);
@@ -337,6 +435,7 @@ begin
         (LTitle.rgrect[5] = LInfo.Buttons[tbaClose]), 'retangulos dos comandos');
       CaptureButtons(AForm.Handle, ADirectory, 'botoes-' + LProbe.Suffix,
         LInfo, tbaClose, HTCLOSE);
+      CaptureCompactTitle(AForm, ADirectory, LProbe.Suffix);
       LDialog := TConfirmacaoPedido.Create(AForm);
       try
         LTimer := TTimer.Create(LDialog);
@@ -373,12 +472,18 @@ begin
         Application.ProcessMessages;
         Check(TDACWindowManager.TryGetInfo(LForm, LInfo), 'formulario sem DAC');
         LGeneration := LInfo.Generation;
+        LFormHeight := LForm.Height;
+        LFormClient := LForm.ClientHeight;
         LForm.Perform(CM_RECREATEWND, 0, 0);
         Application.ProcessMessages;
         Check(TDACWindowManager.TryGetInfo(LForm, LInfo) and
           (LInfo.Generation <> LGeneration), 'recriacao da janela');
         Check(LInfo.Mode = dwmSkia, 'barra depois de recriar a janela');
         LogSession(ALog, LForm, LInfo);
+        ALog.Add(Format('frame recreate height=%d/%d client=%d/%d',
+          [LFormHeight, LForm.Height, LFormClient, LForm.ClientHeight]));
+        Check((LForm.Height = LFormHeight) and (LForm.ClientHeight = LFormClient),
+          'altura acumulada na recriacao');
         if I = 1 then
         begin
           CheckAccessible(LForm, LProbe, ALog);
@@ -393,18 +498,44 @@ begin
           ClickCaption(LForm.Handle, LInfo.Buttons[tbaMaximize], HTMAXBUTTON);
           Check(IsZoomed(LForm.Handle), 'maximizar');
           WaitForWindowAnimation;
+          ALog.Add(Format('frame maximized visible=%d', [TitleHeight(LForm.Handle)]));
           Check(TDACWindowManager.TryGetInfo(LForm, LInfo), 'maximizada');
+          Check(LInfo.Buttons[tbaMaximize].Height = TitleHeight(LForm.Handle),
+            'altura visivel maximizada');
           CaptureButtons(LForm.Handle, ADirectory, 'restaurar', LInfo, tbaMaximize, HTMAXBUTTON);
+          TDACWindowManager.SetMode(dwmNative);
+          LNativeHeight := TitleHeight(LForm.Handle);
+          TDACWindowManager.SetMode(dwmSkia);
+          Check(IsZoomed(LForm.Handle) and (TitleHeight(LForm.Handle) =
+            MulDiv(LNativeHeight, 140, 100)), 'altura de 140 por cento maximizada');
+          Check(TDACWindowManager.TryGetInfo(LForm, LInfo), 'maximizada apos troca de modo');
           ClickCaption(LForm.Handle, LInfo.Buttons[tbaMaximize], HTMAXBUTTON);
           Check(not IsZoomed(LForm.Handle), 'restaurar');
+          Check((LForm.Height = LFormHeight) and (LForm.ClientHeight = LFormClient), 'altura restaurada');
           Check(TDACWindowManager.TryGetInfo(LForm, LInfo), 'restaurada');
           ClickCaption(LForm.Handle, LInfo.Buttons[tbaMinimize], HTMINBUTTON);
           Check(IsIconic(LForm.Handle), 'minimizar');
+          TDACWindowManager.SetMode(dwmNative);
+          Check(IsIconic(LForm.Handle), 'mudanca nativa restaurou janela minimizada');
+          TDACWindowManager.SetMode(dwmSkia);
+          Check(IsIconic(LForm.Handle), 'mudanca DAC restaurou janela minimizada');
+          Check(TDACWindowManager.TryGetInfo(LForm, LInfo) and LInfo.CaptionRect.IsEmpty and
+            LInfo.LogoRect.IsEmpty and LInfo.Buttons[tbaClose].IsEmpty, 'alvos minimizados');
           SendMessage(LForm.Handle, WM_SYSCOMMAND, SC_RESTORE, 0);
           Check(not IsIconic(LForm.Handle), 'restaurar de minimizada');
+          Check((LForm.Height = LFormHeight) and (LForm.ClientHeight = LFormClient),
+            'altura apos trocar modo com janela minimizada');
           LForm.Hide;
+          TDACWindowManager.SetMode(dwmNative);
+          Check(not IsWindowVisible(LForm.Handle), 'modo nativo exibiu janela oculta');
+          TDACWindowManager.SetMode(dwmSkia);
+          Check(not IsWindowVisible(LForm.Handle), 'modo DAC exibiu janela oculta');
           LForm.Show;
+          Check((LForm.Height = LFormHeight) and (LForm.ClientHeight = LFormClient),
+            'altura apos trocar modo com janela oculta');
           Check(TDACWindowManager.TryGetInfo(LForm, LInfo), 'reexibida');
+          CheckReleaseOutside(LForm.Handle, LInfo, LProbe);
+          ALog.Add('PASS modo minimizado, janela oculta e soltar fora de fechar');
         end;
         LProbe.TriedClose := False;
         ClickCaption(LForm.Handle, LInfo.Buttons[tbaClose], HTCLOSE, True);

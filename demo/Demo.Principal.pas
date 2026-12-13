@@ -6,9 +6,11 @@ uses
   Data.DB,
   Datasnap.DBClient,
   System.Classes,
+  Winapi.Messages,
   Vcl.ComCtrls,
   Vcl.Controls,
   Vcl.Forms,
+  DAC.Components.WindowManager,
   DAC.Components.Controls.Backdrop,
   DAC.Components.Controls.Badges,
   DAC.Components.Controls.Button,
@@ -254,7 +256,11 @@ type
     FUpdatingPage: Boolean;
   public
     procedure ApplyTheme(AMode: TDACThemeMode);
+    function IsShortCut(var Message: TWMKey): Boolean; override;
+    procedure ConfigureGalleryTitle;
   end;
+
+function GalleryBranding: TDACWindowBranding;
 
 var
   Form1: TForm1;
@@ -263,6 +269,8 @@ implementation
 
 uses
   System.JSON,
+  Winapi.Windows,
+  DAC.Components.TitleBarLayout,
   System.Math,
   System.SysUtils,
   System.UITypes,
@@ -276,6 +284,50 @@ uses
   Demo.Dados;
 
 {$R *.dfm}
+
+function GalleryBranding: TDACWindowBranding;
+begin
+  // Original DAC wordmark in a 50 x 16 view box. The application owns
+  // its brand and the theme command. The renderer provides the tint.
+  Result.LogoWidth := 50;
+  Result.LogoSvg := '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 16">' +
+    '<path fill="currentColor" fill-rule="evenodd" d="' +
+    'M0 .5H6.4C17.9 .5 17.9 15.5 6.4 15.5H0Z' +
+    'M4 4V12H6.3C12.3 12 12.3 4 6.3 4Z ' +
+    'M14 15.5L20.7 .5H25L31.7 15.5H27.3L26.1 12.5H19.4L18.2 15.5Z' +
+    'M20.7 9.3H24.8L22.75 4.3Z ' +
+    'M48.5 3.3L45.7 5.8C43.1 1.9 36.8 3.2 36.8 8' +
+    'C36.8 12.8 43.1 14.1 45.7 10.2L48.5 12.7' +
+    'C44.1 18.9 32.5 16.2 32.5 8C32.5 -.2 44.1 -2.9 48.5 3.3Z"/></svg>';
+  Result.ToggleTheme :=
+    procedure
+    begin
+      if Assigned(Form1) then Form1.ThemeClick(Form1);
+    end;
+end;
+
+procedure TForm1.ConfigureGalleryTitle;
+var
+  Info: TDACWindowInfo;
+begin
+  if TDACWindowManager.TryGetInfo(Self, Info) and (Info.Mode = dwmSkia) and
+    not Info.LogoRect.IsEmpty and not Info.Buttons[tbaTheme].IsEmpty then
+  begin
+    Caption := BrandTitle.Text;
+    TopBar.Visible := False;
+  end;
+end;
+
+function TForm1.IsShortCut(var Message: TWMKey): Boolean;
+begin
+  if (Message.CharCode = Ord('T')) and (GetKeyState(VK_CONTROL) < 0) and
+    (GetKeyState(VK_SHIFT) < 0) and (GetKeyState(VK_MENU) >= 0) then
+  begin
+    ThemeClick(Self);
+    Exit(True);
+  end;
+  Result := inherited IsShortCut(Message);
+end;
 
 procedure TForm1.FormCreate(Sender: TObject);
 begin

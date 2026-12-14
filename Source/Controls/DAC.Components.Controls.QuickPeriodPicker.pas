@@ -40,6 +40,7 @@ type
     procedure PopupChoose(Sender: TObject; AYear, AMonth: Word);
     procedure PopupEscape(Sender: TObject);
   protected
+    procedure CreateWnd; override;
     procedure DestroyWnd; override;
     procedure WndProc(var Message: TMessage); override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
@@ -70,6 +71,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   System.DateUtils,
   System.SysUtils,
   Winapi.Windows,
@@ -91,6 +93,27 @@ begin
   Result := (APicker <> nil) and (APicker.PickerKind = dtkDate) and
     (APicker.ComponentState * [csLoading, csDestroying, csDesigning] = []) and
     APicker.CanModifyValue and IsEnabledThroughParents(APicker);
+end;
+
+procedure DescribeQuickPeriodPicker(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACQuickPeriodPicker;
+begin
+  C := TDACQuickPeriodPicker(Control);
+  M.Root.Kind := acButton;
+  M.Root.Name := C.Caption;
+  M.Root.Enabled := M.Root.Enabled and C.CanSelectPeriod and not C.Loading;
+  M.Root.Patterns := [apExpand];
+  M.Root.State := Ord((C.FPopup <> nil) and C.FPopup.Visible);
+  M.Root.Act := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+    begin
+      if Op = opExpand then C.OpenPopup else C.ClosePopup;
+    end;
+end;
+
+procedure TDACQuickPeriodPicker.CreateWnd;
+begin
+  inherited;
+  DacUIAAttach(Self,DescribeQuickPeriodPicker);
 end;
 
 constructor TDACQuickPeriodPicker.Create(AOwner: TComponent);
@@ -238,6 +261,7 @@ var
   LStart, LEnd: TDateTime;
   LDisplayYear, LSelectedYear, LSelectedMonth: Word;
 begin
+  DacUIAChanged(Self);
   if not CanSelectPeriod or not Showing or not HandleAllocated or
     ((FPopup <> nil) and FPopup.Visible) then
     Exit;
@@ -281,6 +305,7 @@ end;
 
 procedure TDACQuickPeriodPicker.ClosePopup;
 begin
+  DacUIAChanged(Self);
   if (FPopup <> nil) and FPopup.Visible then
     FPopup.Hide;
 end;

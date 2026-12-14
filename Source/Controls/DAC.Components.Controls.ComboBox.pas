@@ -242,6 +242,7 @@ function DACNativeComboBoxEditablePaintDelegations(
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   DAC.Components.Skia.BoxComposer,
   DAC.Components.DesignSystem.ColorTokens,
   System.Math,
@@ -557,6 +558,7 @@ end;
 
 procedure TDACComboBox.CloseDropDown;
 begin
+  DacUIAChanged(Self);
   if FDropDownState in [cdsClosed, cdsClosing] then
     Exit;
   FDropDownState := cdsClosing;
@@ -617,9 +619,65 @@ begin
   Redraw;
 end;
 
+procedure DescribeComboBox(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACComboBox;
+    R,B: TRect; I,H: Integer; L,N: TDACAccessibleItem;
+
+  function Choose(Index: Integer): TDACAction;
+  begin
+    Result := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+      begin
+        if not C.CanModifyValue or (Index >= C.FItems.Count) then Exit;
+        C.SetItemIndex(Index);
+        C.CloseDropDown;
+        C.NotifyValueChanged;
+      end;
+  end;
+begin
+  C := TDACComboBox(Control);
+  M.Root.Kind := acComboBox;
+  M.Root.Name := C.FLabelText;
+  if (C.Name = '') and (C.Parent <> nil) then
+    M.Root.ID := C.Parent.Name + '.list';
+  M.Root.Help := C.FHelperText;
+  M.Root.Status := C.FErrorText;
+  M.Root.Invalid := C.FErrorText <> '';
+  M.Root.Patterns := [apSelection,apExpand];
+  M.Root.State := Ord(C.DropDownVisible);
+  M.Root.Enabled := M.Root.Enabled and C.CanModifyValue;
+  M.Root.Act := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+    begin
+      if Op = opExpand then C.ShowDropDown else C.CloseDropDown;
+    end;
+  R := TRect.Empty;
+  if C.DropDownVisible then
+  begin
+    R := C.FDropDownForm.BoundsRect;
+    R.Offset(-M.Origin.X,-M.Origin.Y);
+  end;
+  L := M.Add('list',C.FLabelText,acList,R);
+  L.Offscreen := not C.DropDownVisible;
+  L.Patterns := [apSelection];
+  H := C.DropDownItemHeight;
+  for I := 0 to C.FItems.Count - 1 do
+  begin
+    B := R;
+    B.Top := R.Top + I * H;
+    B.Bottom := B.Top + H;
+    B.Intersect(R);
+    N := M.Add('item.' + IntToStr(I) + '.' + C.FItems[I],C.FItems[I],acListItem,B,L.Index);
+    N.ID := M.Root.ID + '.item.' + IntToStr(I);
+    N.Selected := I = C.FItemIndex;
+    N.Offscreen := L.Offscreen or B.IsEmpty;
+    N.Patterns := [apSelect];
+    N.Act := Choose(I);
+  end;
+end;
+
 procedure TDACComboBox.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeComboBox);
   AttachComboToHost;
   UpdateZOrder;
   UpdateChildBounds;
@@ -661,6 +719,7 @@ end;
 
 procedure TDACComboBox.NotifyValueChanged;
 begin
+  DacUIAChanged(Self);
   if Showing then
     RunValidation(mfvtChange);
   if Assigned(FOnChange) then
@@ -1040,6 +1099,7 @@ end;
 
 procedure TDACComboBox.ItemsChanged(Sender: TObject);
 begin
+  DacUIAChanged(Self);
   ResolveTextState(FText);
   SynchronizeNative;
   Redraw;
@@ -1193,6 +1253,7 @@ end;
 
 procedure TDACComboBox.Redraw;
 begin
+  DacUIAChanged(Self);
   UpdateChildBounds;
   UpdateNativeLabel;
   UpdatePaintBoxBounds;
@@ -1574,6 +1635,7 @@ var
   LItemCount: Integer;
   LPoint: TPoint;
 begin
+  DacUIAChanged(Self);
   if (csDesigning in ComponentState) or (csDestroying in ComponentState) or
     (csLoading in ComponentState) or not CanModifyValue or
     (FCombo = nil) then

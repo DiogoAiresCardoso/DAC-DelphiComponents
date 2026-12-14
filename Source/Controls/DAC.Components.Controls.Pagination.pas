@@ -119,6 +119,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   System.Math,
   System.SysUtils,
   Vcl.Forms,
@@ -247,9 +248,19 @@ begin
   Result.OnClick := ButtonClick;
 end;
 
+procedure DescribePagination(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACPagination;
+begin
+  C := TDACPagination(Control);
+  M.Root.Kind := acGroup;
+  M.Root.Name := 'Paginador';
+  M.Root.Status := IntToStr(C.PageIndex);
+end;
+
 procedure TDACPagination.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribePagination);
   Redraw;
 end;
 
@@ -434,6 +445,7 @@ procedure TDACPagination.Redraw;
 var
   I: Integer;
 begin
+  DacUIAChanged(Self);
   if FUpdatingLayout then
     Exit;
   if not (not (csLoading in ComponentState) and not (csDestroying in ComponentState) and

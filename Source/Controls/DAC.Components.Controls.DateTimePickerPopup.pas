@@ -37,6 +37,8 @@ type
     FSelected: TDateTime;
     FThemeMode: TDACThemeMode;
     FTimeStepMinutes: Integer;
+    function StepLabel(const Sign: string): string;
+    procedure FooterAction(Index: Integer);
     procedure AdjustSelection(const ADays, AHours, AMinutes: Integer);
     procedure DrawCalendar(const ACanvas: ISkCanvas; const ADest: TRectF);
     procedure DrawTime(const ACanvas: ISkCanvas; const ADest: TRectF);
@@ -50,6 +52,7 @@ type
     procedure SelectDay(const ADay: Integer);
     procedure ThemeChanged(Sender: TObject);
   protected
+    procedure CreateWnd; override;
     procedure CreateParams(var Params: TCreateParams); override;
     procedure Deactivate; override;
     procedure KeyDown(var Key: Word; Shift: TShiftState); override;
@@ -77,6 +80,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   System.DateUtils,
   System.Math,
   Vcl.Graphics,
@@ -88,6 +92,138 @@ const
   DateTimeNavigationPreviousMonth = 1;
   DateTimeNavigationNextMonth = 2;
   DateTimeNavigationNextYear = 3;
+
+function TDACDateTimePickerPopup.StepLabel(const Sign: string): string;
+begin
+  Result := Sign + ' ' + IntToStr(FTimeStepMinutes) + ' min';
+end;
+
+procedure TDACDateTimePickerPopup.FooterAction(Index: Integer);
+var Callback: TNotifyEvent;
+begin
+  if Index = 0 then
+  begin
+    FSelected := Date + Frac(FSelected);
+    FMonth := StartOfTheMonth(FSelected);
+    FPaintBox.Redraw;
+    DacUIAChanged(Self);
+    Exit;
+  end;
+  if Index = 1 then Callback := FClear else Callback := FAccept;
+  Hide;
+  if Assigned(Callback) then Callback(Self);
+end;
+
+procedure DescribeDateTimePickerPopup(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACDateTimePickerPopup;
+    T: TDACControlTokens; I,Col,Row,First,Days,D: Integer;
+    W,H,Y: Single; R: TRect; A: TDACAccessibleItem; MonthId: string;
+
+  function Command(Code: Integer): TDACAction;
+  begin
+    Result := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+      begin
+        if not C.Visible then Exit;
+        case Code of
+          0..2: begin C.FooterAction(Code); Exit; end;
+          3: C.AdjustSelection(0,0,-C.FTimeStepMinutes);
+          4: C.AdjustSelection(0,0,C.FTimeStepMinutes);
+          5: C.NavigateCalendar(-12);
+          6: C.NavigateCalendar(-1);
+          7: C.NavigateCalendar(1);
+          8: C.NavigateCalendar(12);
+          11..41: C.SelectDay(Code - 10);
+        end;
+        C.FPaintBox.Redraw;
+      end;
+  end;
+
+  procedure Button(Code: Integer; const Name: string; const Bounds: TRect);
+  var N: TDACAccessibleItem;
+  begin
+    N := M.Add('command.' + IntToStr(Code),Name,acButton,Bounds);
+    N.Patterns := [apInvoke];
+    N.Act := Command(Code);
+  end;
+begin
+  C := TDACDateTimePickerPopup(Control);
+  M.Root.Enabled := M.Root.Enabled and C.Visible;
+  T := TDACComponentStyle.ResolveForSurface(C,C.FThemeMode).Tokens.Controls;
+  if C.FPickerKind = dtkTime then
+  begin
+    M.Root.Kind := acGroup;
+    M.Root.Name := 'Hora selecionada';
+    M.Root.Status := FormatDateTime('hh:nn',C.FSelected);
+    M.Add('time',M.Root.Status,acText,Rect(0,0,C.ClientWidth,Round(T.DateTimePopupTimeActionTop)));
+    R := Rect(Round(T.DateTimePopupInset + T.DateTimePopupTimeActionInset),
+      Round(T.DateTimePopupTimeActionTop),Round(C.ClientWidth/2 - T.DateTimePopupTimeActionGap),
+      Round(T.DateTimePopupTimeActionTop + T.DateTimePopupTimeActionHeight));
+    Button(3,C.StepLabel('-'),R);
+    R.Left := Round(C.ClientWidth/2 + T.DateTimePopupTimeActionGap);
+    R.Right := Round(C.ClientWidth - T.DateTimePopupInset - T.DateTimePopupTimeActionInset);
+    Button(4,C.StepLabel('+'),R);
+  end
+  else
+  begin
+    M.Root.Kind := acCalendar;
+    M.Root.Name := FormatDateTime('mmmm yyyy',C.FMonth);
+    M.Root.Patterns := [apSelection,apGrid,apTable];
+    MonthId := FormatDateTime('yyyymm',C.FMonth);
+    Button(5,'Ano anterior',C.HeaderActionRect(0).Round);
+    Button(6,'Mes anterior',C.HeaderActionRect(1).Round);
+    Button(7,'Proximo mes',C.HeaderActionRect(2).Round);
+    Button(8,'Proximo ano',C.HeaderActionRect(3).Round);
+    First := DayOfTheWeek(StartOfTheMonth(C.FMonth)) - 1;
+    Days := DaysInMonth(C.FMonth);
+    M.Root.Cols := 7;
+    M.Root.Rows := (First + Days + 6) div 7;
+    W := (C.ClientWidth - 2*T.DateTimePopupInset)/7;
+    H := T.DateTimePopupCalendarCellHeight;
+    Y := T.DateTimePopupHeaderHeight + T.DateTimePopupWeekHeaderHeight +
+      T.DateTimePopupCalendarTopGap;
+    for Col := 0 to 6 do
+    begin
+      R := Rect(Round(T.DateTimePopupInset + Col*W),Round(T.DateTimePopupHeaderHeight),
+        Round(T.DateTimePopupInset + (Col+1)*W),Round(Y));
+      A := M.Add('weekday.' + IntToStr(Col),FormatSettings.LongDayNames[(Col+1) mod 7 + 1],
+        acHeaderItem,R);
+      A.Col := Col;
+    end;
+    for I := 0 to M.Root.Rows * 7 - 1 do
+    begin
+      Col := I mod 7;
+      Row := I div 7;
+      D := I - First + 1;
+      R := Rect(Round(T.DateTimePopupInset + Col*W),Round(Y + Row*H),
+        Round(T.DateTimePopupInset + (Col+1)*W),Round(Y + (Row+1)*H));
+      A := M.Add(MonthId + '.day.' + IntToStr(D),'',acDataItem,R);
+      A.Row := Row;
+      A.Col := Col;
+      A.Patterns := [apGridItem,apTableItem];
+      if (D < 1) or (D > Days) then
+      begin
+        A.Enabled := False;
+        A.IsContent := False;
+      end
+      else
+      begin
+        A.Name := DateToStr(IncDay(StartOfTheMonth(C.FMonth),D-1));
+        A.Selected := SameDate(C.FSelected,IncDay(StartOfTheMonth(C.FMonth),D-1));
+        Include(A.Patterns,apSelect);
+        A.Act := Command(D+10);
+      end;
+    end;
+  end;
+  Button(0,'Hoje',C.FooterActionRect(0).Round);
+  Button(1,'Limpar',C.FooterActionRect(1).Round);
+  Button(2,'OK',C.FooterActionRect(2).Round);
+end;
+
+procedure TDACDateTimePickerPopup.CreateWnd;
+begin
+  inherited;
+  DacUIAAttach(Self,DescribeDateTimePickerPopup);
+end;
 
 constructor TDACDateTimePickerPopup.Create(AOwner: TComponent);
 var
@@ -164,6 +300,7 @@ end;
 procedure TDACDateTimePickerPopup.AdjustSelection(const ADays, AHours,
   AMinutes: Integer);
 begin
+  DacUIAChanged(Self);
   FSelected := IncMinute(IncHour(FSelected, AHours), AMinutes) + ADays;
   // Keyboard navigation that crosses a month must leave the calendar header
   // synchronized with the selected day instead of keeping a stale grid.
@@ -173,7 +310,7 @@ end;
 procedure TDACDateTimePickerPopup.DrawCalendar(const ACanvas: ISkCanvas;
   const ADest: TRectF);
 const
-  DayNames: array[0..6] of string = ('D', 'S', 'T', 'Q', 'Q', 'S', 'S');
+  DayNames: array[0..6] of string = ('S', 'T', 'Q', 'Q', 'S', 'S', 'D');
 var
   LCellHeight: Single;
   LCellWidth: Single;
@@ -259,11 +396,11 @@ begin
     TDACComponentFontInstaller.FontFamily, TRectF.Create(LControls.DateTimePopupInset,
       LControls.DateTimePopupHeaderHeight + LControls.DateTimePopupTimeValueTopOffset, ADest.Width - LControls.DateTimePopupInset,
       LControls.DateTimePopupHeaderHeight + LControls.DateTimePopupTimeValueTopOffset + LControls.DateTimePopupTimeValueHeight), LControls.DateTimePopupTimeTextSize, LControls.DateTimePopupTimeValue, True);
-  FTextOverlay.QueueCenteredText('- 1 min', TDACComponentFontInstaller.FontFamily,
+  FTextOverlay.QueueCenteredText(StepLabel('-'), TDACComponentFontInstaller.FontFamily,
     TRectF.Create(LControls.DateTimePopupInset + LControls.DateTimePopupTimeActionInset, LControls.DateTimePopupTimeActionTop,
       ADest.Width / 2 - LControls.DateTimePopupTimeActionGap, LControls.DateTimePopupTimeActionTop + LControls.DateTimePopupTimeActionHeight),
     LControls.DateTimePopupBodyTextSize, LControls.DateTimePopupActionText);
-  FTextOverlay.QueueCenteredText('+ 1 min', TDACComponentFontInstaller.FontFamily,
+  FTextOverlay.QueueCenteredText(StepLabel('+'), TDACComponentFontInstaller.FontFamily,
     TRectF.Create(ADest.Width / 2 + LControls.DateTimePopupTimeActionGap, LControls.DateTimePopupTimeActionTop,
       ADest.Width - LControls.DateTimePopupInset - LControls.DateTimePopupTimeActionInset,
       LControls.DateTimePopupTimeActionTop + LControls.DateTimePopupTimeActionHeight),
@@ -330,6 +467,7 @@ end;
 procedure TDACDateTimePickerPopup.NavigateCalendar(
   const AMonthDelta: Integer);
 begin
+  DacUIAChanged(Self);
   if AMonthDelta = 0 then
     Exit;
   FMonth := StartOfTheMonth(IncMonth(FMonth, AMonthDelta));
@@ -502,7 +640,6 @@ end;
 procedure TDACDateTimePickerPopup.PaintBoxMouseUp(Sender: TObject;
   Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
-  LCallback: TNotifyEvent;
   LCol, LDay, LFirstColumn, LRow: Integer;
   LControls: TDACControlTokens;
   LPoint: TPointF;
@@ -510,24 +647,9 @@ begin
   if Button <> mbLeft then Exit;
   LControls := TDACComponentStyle.ResolveForSurface(Self, FThemeMode).Tokens.Controls;
   LPoint := TPointF.Create(X, Y);
-  if FooterActionRect(0).Contains(LPoint) then
-    begin FSelected := Date + Frac(FSelected); FMonth := StartOfTheMonth(FSelected); end
-  else if FooterActionRect(1).Contains(LPoint) then
-    begin
-      LCallback := FClear;
-      Hide;
-      if Assigned(LCallback) then
-        LCallback(Self);
-      Exit;
-    end
-  else if FooterActionRect(2).Contains(LPoint) then
-    begin
-      LCallback := FAccept;
-      Hide;
-      if Assigned(LCallback) then
-        LCallback(Self);
-      Exit;
-    end
+  if FooterActionRect(0).Contains(LPoint) then begin FooterAction(0); Exit; end
+  else if FooterActionRect(1).Contains(LPoint) then begin FooterAction(1); Exit; end
+  else if FooterActionRect(2).Contains(LPoint) then begin FooterAction(2); Exit; end
   else if FPickerKind = dtkTime then
   begin
     if (Y >= Round(LControls.DateTimePopupTimeActionTop - LControls.DateTimePopupTimeHitPadding)) and
@@ -564,6 +686,7 @@ end;
 
 procedure TDACDateTimePickerPopup.SelectDay(const ADay: Integer);
 begin
+  DacUIAChanged(Self);
   if (ADay < 1) or (ADay > DaysInAMonth(YearOf(FMonth), MonthOf(FMonth))) then Exit;
   FSelected := EncodeDate(YearOf(FMonth), MonthOf(FMonth), ADay) + Frac(FSelected);
 end;
@@ -575,6 +698,7 @@ var
   LPoint: TPoint;
   LControls: TDACControlTokens;
 begin
+  DacUIAChanged(Self);
   if (AControl = nil) or (csDesigning in ComponentState) or
     (csLoading in ComponentState) or (csDestroying in ComponentState) or
     (AControl.Parent = nil) or not TWinControl(AControl).HandleAllocated or

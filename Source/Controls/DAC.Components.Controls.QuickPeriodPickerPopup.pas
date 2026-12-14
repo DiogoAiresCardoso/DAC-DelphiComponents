@@ -290,6 +290,7 @@ begin
       LYear := LFirstYear + I - 1;
       FCells[I].Visible := LYear <= LLastYear;
       FCells[I].Caption := IntToStr(LYear);
+      FCells[I].Hint := IntToStr(LYear);
       FCells[I].Tag := LYear;
       LSelected := LYear = FDisplayYear;
     end
@@ -297,6 +298,7 @@ begin
     begin
       FCells[I].Visible := True;
       FCells[I].Caption := FLocale.ShortMonthNames[I];
+      FCells[I].Hint := FLocale.LongMonthNames[I] + ' ' + IntToStr(FDisplayYear);
       FCells[I].Tag := I;
       LSelected := (FSelectedYear = FDisplayYear) and (FSelectedMonth = I);
     end;

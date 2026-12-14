@@ -39,7 +39,28 @@ type
     AAction: TDACDBGridAction; const AContext: TDACDBGridActionContext) of object;
 
   TDACDBGrid = class(TCustomDBGrid)
+  private type
+    TCellFrame = record
+      RawCol: Integer;
+      ActionIds, ActionNames: TArray<string>;
+      CanCheck: Boolean;
+      Bounds, Clip: TRect;
+      Alignment: TAlignment;
+      Text: string;
+      Hot, ShowFocus, CheckBox, Checked, HasBadge: Boolean;
+      Badge: TDACDBGridBadgeFrame;
+      Actions: TArray<TDACDBGridActionFrame>;
+    end;
+    TRowFrame = record
+      Bounds: TRect;
+      Selected: Boolean;
+      Cells: TArray<TCellFrame>;
+    end;
   private
+    FPage, FOutsidePage: TArray<TRowFrame>;
+    FPageFirst: Integer;
+    FPagePending, FPageReady: Boolean;
+    FPageRevision: Cardinal;
     FWideOffset: Integer;
     FWideKey: string;
     FApplyingPinnedLayout: Boolean;
@@ -120,6 +141,8 @@ type
     FThemeMode: TDACThemeMode;
     FZebraEnabled: Boolean;
     procedure ApplyDensityMetrics;
+    procedure LoadAccessiblePage;
+    procedure ResetAccessiblePage;
     procedure InvalidateHoverCell(const ACell: TGridCoord);
     procedure ClearHover;
     procedure UpdateHover(const X, Y: Integer);
@@ -281,9 +304,14 @@ type
     property OnTitleClick;
   end;
 
+  TDACLocalPageReader = function(Source: TDataSet): TDataSet;
+
+procedure DACRegisterLocalPageReader(Reader: TDACLocalPageReader);
+
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   System.Math,
   System.Skia,
   System.SysUtils,
@@ -300,6 +328,7 @@ uses
 
 const
   WM_DAC_DBGRID_PAINT_NATIVE_SCROLL = WM_APP + $4D7;
+  WM_DAC_LOAD_UIA_PAGE = WM_APP + $4D8;
 
 function CurrentWindowsUser: string;
 var
@@ -754,9 +783,249 @@ begin
   Result := TDACDBGridDataLink.Create(Self);
 end;
 
+var
+  LocalPageReader: TDACLocalPageReader;
+
+procedure DACRegisterLocalPageReader(Reader: TDACLocalPageReader);
+begin
+  LocalPageReader := Reader;
+end;
+
+procedure TDACDBGrid.ResetAccessiblePage;
+begin
+  FOutsidePage := nil;
+  FPage := nil;
+  FPageFirst := 0;
+  FPageReady := False;
+  DacUIAChanged(Self);
+end;
+
+procedure TDACDBGrid.LoadAccessiblePage;
+var
+  Source,Cursor: TDataSet;
+  Revision: Cardinal;
+  Page: TArray<TRowFrame>;
+  First,I,J,K: Integer;
+  Col: TDACDBGridColumn;
+  Field,Original: TField;
+  Cell: TCellFrame;
+begin
+  FPagePending := False;
+  if not Assigned(LocalPageReader) or not DacUIAInstalled(Self) or
+    not DataLink.Active or (Length(FPage) = 0) or
+    (FPageRevision <> FDataRevision) then Exit;
+  Revision := FDataRevision;
+  Source := DataLink.DataSet;
+  if (Source = nil) or (Source.State <> dsBrowse) then Exit;
+  FPageReady := True;
+  // Never change ActiveRecord or request remote records from an accessibility query.
+  try
+    Cursor := LocalPageReader(Source);
+    if Cursor = nil then Exit;
+    try
+      First := Source.RecNo - DataLink.ActiveRecord - 1;
+      if (First < 0) or (Cursor.RecordCount <= Length(FPage)) or
+         (First + Length(FPage) > Cursor.RecordCount) then Exit;
+      SetLength(Page,Cursor.RecordCount);
+      for I := 0 to High(Page) do
+      begin
+        if (I >= First) and (I < First + Length(FPage)) then Continue;
+        Cursor.RecNo := I+1;
+        SetLength(Page[I].Cells,Length(FPage[0].Cells));
+        for J := 0 to High(Page[I].Cells) do
+        begin
+          Cell := Default(TCellFrame);
+          Cell.RawCol := FPage[0].Cells[J].RawCol;
+          Cell.CheckBox := FPage[0].Cells[J].CheckBox;
+          if Cell.CheckBox then
+          begin
+            Field := Cursor.FindField(FSelectionOptions.FieldName);
+            Cell.Checked := (Field is TBooleanField) and Field.AsBoolean;
+          end
+          else
+          begin
+            K := RawToDataColumn(Cell.RawCol);
+            if (K < 0) or (K >= GetColumns.Count) then Exit;
+            Col := GetColumns[K];
+            Original := Col.Field;
+            if (Col.Actions.Count = 0) and (Original <> nil) then
+            begin
+              if (Original.FieldKind <> fkData) or Original.IsBlob or
+                 Assigned(Original.OnGetText) then Exit;
+              Field := Cursor.FindField(Col.FieldName);
+              if Field = nil then Exit;
+              if (Field is TNumericField) and (Original is TNumericField) then
+                TNumericField(Field).DisplayFormat := TNumericField(Original).DisplayFormat;
+              Cell.Text := TDACDBGridFieldTextResolver.Resolve(Field);
+            end;
+          end;
+          Page[I].Cells[J] := Cell;
+        end;
+      end;
+      if (Revision <> FDataRevision) or (Source <> DataLink.DataSet) then Exit;
+      FOutsidePage := Page;
+      FPageFirst := First;
+      DacUIAChanged(Self);
+    finally
+      Cursor.Free;
+    end;
+  except
+    // The visible snapshot remains usable if the optional reader is unavailable.
+    FOutsidePage := nil;
+    FPageFirst := 0;
+  end;
+end;
+
+procedure DescribeDBGrid(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACDBGrid;
+    R: TDACDBGrid.TRowFrame; F: TDACDBGrid.TCellFrame; I,J,K,H: Integer; Revision: Cardinal;
+    Title,Prefix,Id: string; B: TRect; Head,Line,Cell,N: TDACAccessibleItem;
+    Col: TDACDBGridColumn;
+
+  function Command(RawRow,RawCol: Integer; const ActionId: string): TDACAction;
+  begin
+    Result := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+      var View: TDACDBGridActionView; Column: TDACDBGridColumn;
+          Context: TDACDBGridActionContext; Index: Integer;
+      begin
+        if (Revision <> C.FDataRevision) or C.FLoading or not C.DataLink.Active or
+           (C.DataLink.DataSet.State <> dsBrowse) then Exit;
+        if Op = opScrollIntoView then
+        begin
+          if (RawRow < C.FixedRows) or (RawRow >= C.FixedRows + Length(C.FPage)) then
+            TDACDBGridDataLink(C.DataLink).MoveViewport(RawRow - C.Row);
+          Exit;
+        end;
+        if RawRow < 0 then
+        begin
+          if Op = opToggle then C.ToggleSelectAll
+          else
+          begin
+            Index := C.RawToDataColumn(RawCol);
+            if (Index >= 0) and (Index < C.GetColumns.Count) then
+              C.RequestSort(Index,C.FSortController.NextDirection(
+                C.GetColumns[Index].EffectiveLayoutKey));
+          end;
+          Exit;
+        end;
+        if Op = opToggle then
+        begin
+          if C.Row = RawRow then C.ToggleCurrentSelection;
+          Exit;
+        end;
+        if Op = opSelect then
+        begin
+          if C.Row <> RawRow then
+            TDACDBGridDataLink(C.DataLink).MoveViewport(RawRow - C.Row);
+          Exit;
+        end;
+        for View in C.ActionCell(RawCol,RawRow,Column,Context) do
+          if View.Enabled and (Revision = C.FDataRevision) and
+            (Column.Actions[View.ActionIndex].ActionId = ActionId) and
+            Assigned(C.FOnActionExecute) then
+          begin
+            Context.ActionId := ActionId;
+            C.FOnActionExecute(C,Column,Column.Actions[View.ActionIndex],Context);
+            Exit;
+          end;
+      end;
+  end;
+begin
+  C := TDACDBGrid(Control);
+  M.Root.Kind := acDataGrid;
+  M.Root.Name := C.Hint;
+  M.Root.Enabled := M.Root.Enabled and not C.FLoading;
+  M.Root.Patterns := [apGrid,apTable];
+  if C.FRowSelectionEnabled then Include(M.Root.Patterns,apSelection);
+  Revision := C.FDataRevision;
+  if (Revision <> C.FPageRevision) or (Length(C.FPage) = 0) then Exit;
+  Prefix := IntToStr(Revision) + '.';
+  M.Root.Rows := Max(Length(C.FPage),Length(C.FOutsidePage));
+  M.Root.Cols := Length(C.FPage[0].Cells);
+  H := C.EffectiveHeaderHeight;
+  if (dgTitles in C.Options) and (C.FixedRows > 0) then
+  begin
+    Head := M.Add('header','Colunas',acHeader,Rect(0,0,C.ClientWidth,H));
+    for J := 0 to M.Root.Cols - 1 do
+    begin
+      F := C.FPage[0].Cells[J];
+      B := F.Clip;
+      B.Top := 0;
+      B.Bottom := H;
+      Col := nil;
+      Title := 'Selecionar';
+      if not F.CheckBox then
+      begin
+        K := C.RawToDataColumn(F.RawCol);
+        if (K < 0) or (K >= C.GetColumns.Count) then Exit;
+        Col := C.GetColumns[K];
+        Title := Col.Title.Caption;
+      end;
+      N := M.Add('column.' + IntToStr(F.RawCol) + '.' + Title,Title,acHeaderItem,B,Head.Index);
+      N.Col := J;
+      if F.CheckBox and C.FSelectionOptions.AllowSelectAll then
+      begin
+        N.Patterns := [apToggle];
+        if C.FSelectionState = dgssMixed then N.State := 2
+        else N.State := Ord(C.FSelectionState = dgssChecked);
+      end
+      else if (Col <> nil) and Assigned(C.FOnSortRequest) and C.CanSortColumn(Col) then
+        N.Patterns := [apInvoke];
+      N.Act := Command(-1,F.RawCol,'');
+    end;
+  end;
+  for I := 0 to M.Root.Rows - 1 do
+  begin
+    if (I >= C.FPageFirst) and (I < C.FPageFirst + Length(C.FPage)) then
+      R := C.FPage[I - C.FPageFirst]
+    else R := C.FOutsidePage[I];
+    Line := M.Add(Prefix + 'row.' + IntToStr(I),'Linha ' + IntToStr(I+1),acDataItem,R.Bounds);
+    Line.ID := C.Name + '.row.' + IntToStr(I);
+    Line.Patterns := [apScrollItem];
+    Line.Act := Command(I - C.FPageFirst + C.FixedRows,0,'');
+    if C.FRowSelectionEnabled and not R.Bounds.IsEmpty then
+    begin
+      Line.Selected := R.Selected;
+      Include(Line.Patterns,apSelect);
+    end;
+    for J := 0 to High(R.Cells) do
+    begin
+      F := R.Cells[J];
+      Title := F.Text;
+      if F.HasBadge then Title := F.Badge.TextItem.Text;
+      if F.CheckBox then Title := 'Selecionar';
+      Cell := M.Add(Line.Key + '.cell.' + IntToStr(F.RawCol),Title,acDataItem,F.Clip,Line.Index);
+      Cell.ID := Line.ID + '.cell.' + IntToStr(F.RawCol);
+      Cell.Row := I;
+      Cell.Col := J;
+      Cell.Patterns := [apGridItem,apTableItem,apScrollItem];
+      Cell.Act := Line.Act;
+      if F.CheckBox then
+      begin
+        N := M.Add(Cell.Key + '.check',Title,acCheckBox,F.Clip,Cell.Index);
+        N.State := Ord(F.Checked);
+        N.Patterns := [apToggle];
+        N.Enabled := N.Enabled and F.CanCheck and (C.Row = I - C.FPageFirst + C.FixedRows);
+        N.Act := Command(I - C.FPageFirst + C.FixedRows,F.RawCol,'');
+      end;
+      for K := 0 to High(F.Actions) do
+      begin
+        Id := F.ActionIds[K];
+        N := M.Add(Cell.Key + '.' + Id,F.ActionNames[K],acButton,
+          F.Actions[K].View.Bounds,Cell.Index);
+        N.ID := Cell.ID + '.' + Id;
+        N.Enabled := N.Enabled and F.Actions[K].View.Enabled and Assigned(C.FOnActionExecute);
+        N.Patterns := [apInvoke];
+        N.Act := Command(I - C.FPageFirst + C.FixedRows,F.RawCol,Id);
+      end;
+    end;
+  end;
+end;
+
 procedure TDACDBGrid.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeDBGrid);
   UpdateNativeOptions;
   ApplyDACNativeScrollBarTheme(Self, FThemeMode);
   UpdateLayoutIdentity;
@@ -769,6 +1038,8 @@ var
   LPendingMessage: TMsg;
   LTrack: TTrackMouseEvent;
 begin
+  FPagePending := False;
+  ResetAccessiblePage;
   CancelPinnedInteraction;
   CancelActionInteraction(True);
   if FNativeScrollMouseTracking and HandleAllocated then
@@ -795,6 +1066,7 @@ var Current: TDataSet;
 begin
   if csDestroying in ComponentState then
     Exit;
+  ResetAccessiblePage;
   Inc(FDataRevision);
   CancelPinnedInteraction;
   CancelActionInteraction;
@@ -827,21 +1099,8 @@ begin
 end;
 
 procedure TDACDBGrid.DrawDataRows;
-type
-  TCellFrame = record
-    Bounds, Clip: TRect;
-    Alignment: TAlignment;
-    Text: string;
-    Hot, ShowFocus, CheckBox, Checked, HasBadge: Boolean;
-    Badge: TDACDBGridBadgeFrame;
-    Actions: TArray<TDACDBGridActionFrame>;
-  end;
-  TRowFrame = record
-    Bounds: TRect;
-    Selected: Boolean;
-    Cells: TArray<TCellFrame>;
-  end;
 var
+  LRevision: Cardinal;
   LRows: TArray<TRowFrame>;
   LTokens: TDACControlTokens;
   LSelectionField: TField;
@@ -861,10 +1120,16 @@ var
     LContext := TDACDBGridActionContext.Capture(DataLink.DataSet,
       FActionKeyFields, AColumn.EffectiveLayoutKey);
     LViews := BuildActionViews(AColumn, ACell.Bounds, LContext);
+    SetLength(ACell.ActionIds, Length(LViews));
+    SetLength(ACell.ActionNames, Length(LViews));
     SetLength(ACell.Actions, Length(LViews));
     for I := 0 to High(LViews) do
     begin
       LAction := AColumn.Actions[LViews[I].ActionIndex];
+      ACell.ActionIds[I] := LAction.ActionId;
+      ACell.ActionNames[I] := LAction.Hint;
+      if ACell.ActionNames[I] = '' then ACell.ActionNames[I] := LAction.Caption;
+      if ACell.ActionNames[I] = '' then ACell.ActionNames[I] := LAction.ActionId;
       LCurrent := FActionMode and (ARawRow = Row) and
         (FFocusedActionId = LAction.ActionId) and
         (FFocusedActionColumn = AColumn.EffectiveLayoutKey);
@@ -891,6 +1156,7 @@ var
     for LRawColumn := 0 to ColCount - 1 do
     begin
       LCell := Default(TCellFrame);
+      LCell.RawCol := LRawColumn;
       LCell.Bounds := DisplayCellRect(LRawColumn, ARawRow);
       if LCell.Bounds.IsEmpty or (LCell.Bounds.Right <= 0) or
         (LCell.Bounds.Left >= Width) or (LCell.Bounds.Bottom <= 0) or
@@ -902,6 +1168,7 @@ var
       if LCell.CheckBox then
       begin
         LCell.Alignment := taCenter;
+        LCell.CanCheck := (LSelectionField is TBooleanField) and LSelectionField.CanModify;
         LCell.Checked := (LSelectionField is TBooleanField) and
           TBooleanField(LSelectionField).AsBoolean;
       end
@@ -972,6 +1239,7 @@ begin
   if FSelectionOptions.Enabled then
     LSelectionField := DataLink.DataSet.FindField(FSelectionOptions.FieldName);
   SetLength(LRows, Max(0, Min(RowCount - FixedRows, DataLink.RecordCount)));
+  LRevision := FDataRevision;
   LOldActiveRecord := DataLink.ActiveRecord;
   try
     for LRow := 0 to High(LRows) do
@@ -981,6 +1249,19 @@ begin
     end;
   finally
     DataLink.ActiveRecord := LOldActiveRecord;
+  end;
+  // Publish the prepared buffer. UIA never walks the data link.
+  if (LRevision = FDataRevision) and DacUIAInstalled(Self) then
+  begin
+    if (Length(FPage) <> Length(LRows)) or
+       ((Length(LRows) > 0) and (Length(FPage) > 0) and
+        (Length(FPage[0].Cells) <> Length(LRows[0].Cells))) then
+      ResetAccessiblePage;
+    FPage := LRows;
+    FPageRevision := LRevision;
+    if Assigned(LocalPageReader) and not FPageReady and not FPagePending then
+      FPagePending := PostMessage(Handle,WM_DAC_LOAD_UIA_PAGE,0,0);
+    DacUIAChanged(Self);
   end;
   // No cursor, field or action notification survives into the drawing pass.
   LCanvas := FSurfaceBuffer.Surface.Canvas;
@@ -1305,6 +1586,7 @@ end;
 
 procedure TDACDBGrid.ColumnsChanged(Sender: TObject);
 begin
+  ResetAccessiblePage;
   FHeaderCancelled := True;
   FPressedTitleColumn := -1;
   CancelActionInteraction;
@@ -2379,6 +2661,12 @@ var
   Context: TDACDBGridActionContext;
   P: TPoint;
 begin
+  if Message.Msg = WM_DAC_LOAD_UIA_PAGE then
+  begin
+    LoadAccessiblePage;
+    Message.Result := 0;
+    Exit;
+  end;
   // TControl releases mouse capture before MouseUp. Route action releases first,
   // so an ordinary release is not mistaken for a lost-capture cancellation.
   if (Message.Msg = WM_LBUTTONUP) and (FActionMouse or FOverlayMouse or (FResizeKey <> '') or (FHeaderKey <> '')) then

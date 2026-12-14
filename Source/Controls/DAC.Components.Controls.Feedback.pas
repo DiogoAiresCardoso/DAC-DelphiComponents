@@ -97,6 +97,7 @@ type
     procedure ThemeChanged(Sender: TObject);
     procedure WMEraseBkgnd(var AMessage: TWMEraseBkgnd); message WM_ERASEBKGND;
   protected
+    procedure CreateWnd; override;
     procedure Notification(AComponent: TComponent;
       Operation: TOperation); override;
     procedure Resize; override;
@@ -125,6 +126,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   Winapi.Windows,
   DAC.Components.DesignSystem.ColorTokens,
   DAC.Components.DesignSystem.Fonts,
@@ -198,9 +200,20 @@ begin
   Redraw;
 end;
 
+procedure DescribeToast(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACToast;
+begin
+  C := TDACToast(Control);
+  M.Root.Kind := acGroup;
+  M.Root.Name := C.FTitleText;
+  M.Root.Status := C.FMessageText;
+  if C.FMessageText <> '' then M.Add('message',C.FMessageText,acText,C.ClientRect);
+end;
+
 procedure TDACToast.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeToast);
   UpdatePaintBoxBounds;
   Redraw;
 end;
@@ -258,6 +271,7 @@ end;
 
 procedure TDACToast.Redraw;
 begin
+  DacUIAChanged(Self);
   if (FPaintBox <> nil) and not (csDestroying in ComponentState) and
     not (csDesigning in ComponentState) and (Parent <> nil) and
     HandleAllocated and Parent.HandleAllocated then
@@ -497,7 +511,9 @@ begin
     Exit;
   if FTargetControl <> nil then
     FTargetControl.RemoveFreeNotification(Self);
+  if FTargetControl is TWinControl then DacUIAChanged(TWinControl(FTargetControl));
   FTargetControl := AValue;
+  if FTargetControl is TWinControl then DacUIAChanged(TWinControl(FTargetControl));
   if FTargetControl <> nil then
     FTargetControl.FreeNotification(Self);
   FTracker.Enabled := (FTargetControl <> nil) and not (csDesigning in ComponentState);
@@ -505,11 +521,25 @@ begin
     HideTooltip;
 end;
 
+procedure DescribeTooltip(Control: TObject; M: TDACAccessibilityModel);
+begin
+  M.Root.Kind := acTip;
+  M.Root.Name := TDACTooltip(Control).FText;
+end;
+
+procedure TDACTooltip.CreateWnd;
+begin
+  inherited;
+  DacUIAAttach(Self,DescribeTooltip);
+end;
+
 procedure TDACTooltip.SetText(const AValue: string);
 begin
+  DacUIAChanged(Self);
   if FText = AValue then
     Exit;
   FText := AValue;
+  if FTargetControl is TWinControl then DacUIAChanged(TWinControl(FTargetControl));
   if (FPaintBox <> nil) and not (csLoading in ComponentState) and
     not (csDestroying in ComponentState) and not (csDesigning in ComponentState) and
     (Parent <> nil) and HandleAllocated and Parent.HandleAllocated then

@@ -197,6 +197,8 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
+  DAC.Components.Controls.Feedback,
   DAC.Components.Skia.BoxComposer,
   System.Math,
   System.SysUtils,
@@ -720,9 +722,49 @@ begin
   Result := PtInRect(ClientRect, LPoint);
 end;
 
+procedure DescribeButton(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACButton; I: Integer; Tip: TDACTooltip;
+begin
+  C := TDACButton(Control);
+  M.Root.Kind := acButton;
+  M.Root.Name := C.Caption;
+  if M.Root.Name = '' then M.Root.Name := C.Hint;
+  if M.Root.Name = '' then M.Root.Name := C.Name;
+  if (M.Root.Name = '') and (C.Parent <> nil) then
+  begin
+    case C.FIconKind of
+      mikSearch: M.Root.Name := 'Pesquisar';
+      mikFirstPage: M.Root.Name := 'Primeira';
+      mikLastPage: M.Root.Name := 'Ultima';
+      mikChevronLeft: M.Root.Name := 'Anterior';
+      mikChevronRight: M.Root.Name := 'Seguinte';
+    else M.Root.Name := 'Abrir seletor';
+    end;
+  end;
+  if (C.Name = '') and (C.Parent <> nil) then
+  begin
+    M.Root.Identity := M.Root.Name + '.' + C.Hint + '.' + IntToStr(C.Tag);
+    M.Root.ID := C.Parent.Name + '.action.' + M.Root.Identity;
+  end;
+  if C.Owner <> nil then
+    for I := 0 to C.Owner.ComponentCount - 1 do
+      if C.Owner.Components[I] is TDACTooltip then
+      begin
+        Tip := TDACTooltip(C.Owner.Components[I]);
+        if (Tip.TargetControl = C) and (Tip.Text <> '') then M.Root.Help := Tip.Text;
+      end;
+  M.Root.Enabled := M.Root.Enabled and not C.FLoading;
+  M.Root.Patterns := [apInvoke];
+  M.Root.Act := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+    begin
+      C.Click;
+    end;
+end;
+
 procedure TDACButton.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeButton);
   ApplyWindowRegion;
   UpdateZOrder;
   Redraw;
@@ -1013,6 +1055,7 @@ end;
 
 procedure TDACButton.Redraw;
 begin
+  DacUIAChanged(Self);
   if (FPaintBox = nil) or (FPaintBox.Parent <> Self) or
     (csDestroying in ComponentState) then
     Exit;

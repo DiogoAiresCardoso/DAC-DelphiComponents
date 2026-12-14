@@ -103,6 +103,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   System.Math,
   System.SysUtils,
   DAC.Components.DesignSystem.ColorTokens,
@@ -181,9 +182,23 @@ begin
   InvalidateProgress;
 end;
 
+procedure DescribeProgress(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACProgress;
+begin
+  C := TDACProgress(Control);
+  M.Root.Kind := acProgress;
+  M.Root.Name := C.Hint;
+  M.Root.Patterns := [apRange];
+  M.Root.Number := C.FValue;
+  M.Root.Maximum := C.FMaximum;
+  M.Root.Step := 1;
+  M.Root.ReadOnly := True;
+end;
+
 procedure TDACProgress.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeProgress);
   UpdatePaintBoxBounds;
   InvalidateProgress;
 end;
@@ -317,6 +332,7 @@ end;
 
 procedure TDACProgress.Redraw;
 begin
+  DacUIAChanged(Self);
   InvalidateProgress;
 end;
 
@@ -391,6 +407,7 @@ end;
 
 procedure TDACProgress.SetValue(const AValue: Integer);
 begin
+  DacUIAChanged(Self);
   if FValue = AValue then
     Exit;
   FValue := EnsureRange(AValue, 0, FMaximum);

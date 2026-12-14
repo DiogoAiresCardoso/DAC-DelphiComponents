@@ -250,6 +250,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   DAC.Components.Skia.BoxComposer,
   System.MaskUtils,
   System.Math,
@@ -263,7 +264,15 @@ type
     procedure CMExit(var AMessage: TCMExit); message CM_EXIT;
   public
     procedure ValidateEdit; override;
+  protected
+    procedure CreateWnd; override;
   end;
+
+procedure TDACNativeMaskEdit.CreateWnd;
+begin
+  inherited;
+  DacUIANativeLabel(TDACEdit(Owner),Self,TDACEdit(Owner).LabelText);
+end;
 
 procedure TDACNativeMaskEdit.CMExit(var AMessage: TCMExit);
 var
@@ -410,9 +419,24 @@ begin
   Redraw;
 end;
 
+procedure DescribeEdit(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACEdit;
+begin
+  C := TDACEdit(Control);
+  M.Root.Kind := acGroup;
+  M.Root.Name := C.FLabelText;
+  M.Root.Help := C.FHelperText;
+  M.Root.Required := C.FRequired;
+  M.Root.Invalid := C.FErrorText <> '';
+  if (C.FEditKind <> mekPassword) and (C.GetEffectivePasswordChar = #0) then
+    M.Root.Status := C.FErrorText;
+end;
+
 procedure TDACEdit.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeEdit);
+  DacUIANativeLabel(Self,FEdit,FLabelText);
   if (csLoading in ComponentState) or (csDestroying in ComponentState) then
     Exit;
   if csDesigning in ComponentState then
@@ -858,6 +882,7 @@ end;
 
 procedure TDACEdit.Redraw;
 begin
+  DacUIAChanged(Self);
   if csDesigning in ComponentState then
     UpdateChildBounds;
   UpdateNativeLabel;
@@ -1012,6 +1037,7 @@ begin
 
   LHadLabel := HasLabel;
   FLabelText := AValue;
+  DacUIANativeLabel(Self,FEdit,FLabelText);
   if (not LHadLabel) and HasLabel and (Height <= ControlHeight) then
     Height := DACFieldTotalHeight(HasLabel, HasSupportText, ControlHeight,
       ResolvedTokens);

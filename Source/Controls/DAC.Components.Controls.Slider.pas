@@ -117,6 +117,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   DAC.Components.DesignSystem.ColorTokens,
   DAC.Components.DesignSystem.ControlTokens,
   DAC.Components.DesignSystem.ComponentStyle,
@@ -187,9 +188,28 @@ begin
   InvalidateSlider;
 end;
 
+procedure DescribeSlider(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACSlider;
+begin
+  C := TDACSlider(Control);
+  M.Root.Kind := acSlider;
+  M.Root.Name := C.Hint;
+  M.Root.Patterns := [apRange];
+  M.Root.Number := C.FValue;
+  M.Root.Maximum := C.FMaximum;
+  M.Root.Step := 1;
+  M.Root.Minimum := C.FMinimum;
+  M.Root.ReadOnly := C.FReadOnly or not C.FBindingCanModify;
+  M.Root.Act := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+    begin
+      C.Value := Round(X);
+    end;
+end;
+
 procedure TDACSlider.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeSlider);
   UpdatePaintBoxBounds;
   InvalidateSlider;
 end;
@@ -433,6 +453,7 @@ end;
 
 procedure TDACSlider.Redraw;
 begin
+  DacUIAChanged(Self);
   InvalidateSlider;
 end;
 
@@ -514,6 +535,7 @@ procedure TDACSlider.SetValue(const AValue: Integer);
 var
   LValue: Integer;
 begin
+  DacUIAChanged(Self);
   LValue := EnsureRange(AValue, FMinimum, FMaximum);
   if FValue = LValue then
     Exit;

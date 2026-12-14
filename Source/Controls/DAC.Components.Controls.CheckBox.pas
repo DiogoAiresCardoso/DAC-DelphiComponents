@@ -127,6 +127,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   DAC.Components.DesignSystem.ColorTokens,
   DAC.Components.DesignSystem.ControlTokens,
   DAC.Components.DesignSystem.ComponentStyle,
@@ -212,9 +213,37 @@ begin
   InvalidateSelector;
 end;
 
+procedure DescribeSelector(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACSelector;
+begin
+  C := TDACSelector(Control);
+  M.Root.Name := C.Caption;
+  M.Root.ReadOnly := C.FReadOnly or not C.FBindingCanModify;
+  M.Root.Enabled := M.Root.Enabled and not M.Root.ReadOnly;
+  if C.FKind = mskRadioButton then
+  begin
+    M.Root.Kind := acRadio;
+    M.Root.Selected := C.FChecked;
+    M.Root.Patterns := [apSelect];
+  end
+  else
+  begin
+    if C.FKind = mskToggleSwitch then M.Root.Kind := acButton
+    else M.Root.Kind := acCheckBox;
+    M.Root.State := Ord(C.FChecked);
+    M.Root.Patterns := [apToggle];
+  end;
+  M.Root.Act := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+    begin
+      if (Op = opSelect) and C.FChecked then Exit;
+      C.Click;
+    end;
+end;
+
 procedure TDACSelector.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeSelector);
   UpdatePaintBoxBounds;
   InvalidateSelector;
 end;
@@ -250,6 +279,7 @@ end;
 
 procedure TDACSelector.InvalidateSelector;
 begin
+  DacUIAChanged(Self);
   UpdatePaintBoxBounds;
   if (FPaintBox = nil) or (csDestroying in ComponentState) then
     Exit;

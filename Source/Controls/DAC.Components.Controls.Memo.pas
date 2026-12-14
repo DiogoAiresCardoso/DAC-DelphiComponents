@@ -175,6 +175,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   DAC.Components.Skia.BoxComposer,
   System.Math,
   Winapi.Windows,
@@ -226,6 +227,7 @@ begin
   // The native child can be created after its host, for example on the first
   // visit to a tab. Copy the streamed text once the child can display it.
   TDACMemo(Owner).ApplyTextToMemo;
+  DacUIANativeLabel(TDACMemo(Owner),Self,TDACMemo(Owner).LabelText);
 end;
 
 function TDACNativeMemo.CanScrollInDirection(
@@ -520,9 +522,23 @@ begin
   Redraw;
 end;
 
+procedure DescribeMemo(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACMemo;
+begin
+  C := TDACMemo(Control);
+  M.Root.Kind := acGroup;
+  M.Root.Name := C.FLabelText;
+  M.Root.Help := C.FHelperText;
+  M.Root.Required := C.FRequired;
+  M.Root.Invalid := C.FErrorText <> '';
+    M.Root.Status := C.FErrorText;
+end;
+
 procedure TDACMemo.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeMemo);
+  DacUIANativeLabel(Self,FMemo,FLabelText);
   ApplyTextToMemo;
   UpdateZOrder;
   UpdateChildBounds;
@@ -780,6 +796,7 @@ end;
 
 procedure TDACMemo.Redraw;
 begin
+  DacUIAChanged(Self);
   if csDesigning in ComponentState then
     UpdateChildBounds;
   { Native labels are designer-visible TLabel controls. Their token-backed
@@ -883,6 +900,7 @@ begin
 
   LHadLabel := HasLabel;
   FLabelText := AValue;
+  DacUIANativeLabel(Self,FMemo,FLabelText);
   if (not LHadLabel) and HasLabel and
     (Height <= Pixels(Round(ResolvedTokens.MemoDefaultHeight))) then
     Height := Pixels(Round(ResolvedTokens.MemoLabeledMinimumHeight));

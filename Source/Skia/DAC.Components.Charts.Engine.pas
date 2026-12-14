@@ -85,6 +85,8 @@ type
       const Mouse: TPointF; Progress: Double = 1);
     function HitTest(const P: TPointF): Integer;
     procedure Activate(const P: TPointF);
+    procedure ActivateMark(I: Integer);
+    function MarkSelection(I: Integer; out Selected: Boolean): TDACChartSelection;
     function GeometryJSON: string;
     function DataCount: Integer;
     function NativeFontCount: Integer;
@@ -1012,9 +1014,35 @@ begin
   end;
 end;
 procedure TDACChartEngine.Activate(const P: TPointF);
-var I,J: Integer; M: TDACChartMark; K: string; Mode: TDACChartSelection;
 begin
-  I:=HitTest(P); if I<0 then Exit; M:=FMarks[I];
+  ActivateMark(HitTest(P));
+end;
+
+function TDACChartEngine.MarkSelection(I: Integer; out Selected: Boolean): TDACChartSelection;
+var M: TDACChartMark;
+begin
+  M := FMarks[I];
+  Selected := False;
+  Result := dcseFalse;
+  if M.Kind = dcmkLegend then
+  begin
+    Result := TDACChartTypes.Selection(CJ(CJ(FOptions,'legend'),'selectedMode'),
+      'legend.selectedMode',dcseMultiple);
+    Selected := not IsHidden(M.Name);
+  end
+  else if (M.SeriesIndex >= 0) and (M.SeriesIndex < Length(FSeries)) then
+  begin
+    Result := TDACChartTypes.Selection(CJ(FSeries[M.SeriesIndex].Options,'selectedMode'),
+      'series.selectedMode',dcseFalse);
+    Selected := FSelected.ContainsKey(IntToStr(M.SeriesIndex)+'|'+M.Name);
+  end;
+end;
+
+procedure TDACChartEngine.ActivateMark(I: Integer);
+var J: Integer; M: TDACChartMark; K: string; Mode: TDACChartSelection;
+begin
+  if (I < 0) or (I >= FMarks.Count) then Exit;
+  M := FMarks[I];
   if M.Kind=dcmkPrevious then begin FLegendPage:=Max(0,FLegendPage-1); Exit; end;
   if M.Kind=dcmkNext then begin Inc(FLegendPage); Exit; end;
   if M.Kind=dcmkLegend then begin

@@ -66,6 +66,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   System.Math,
   System.SysUtils,
   DAC.Components.DesignSystem.ColorTokens,
@@ -114,9 +115,48 @@ begin
   Redraw;
 end;
 
+const
+  PreviewText: array[0..5] of string = (
+    'Relatorio de Vendas',
+    'Periodo: 01/05/2025 a 24/05/2025',
+    'Produto',
+    'Valor Total',
+    'Notebook Dell',
+    'R$ 48.750,00');
+
+procedure DescribeReportViewer(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACReportViewer;
+    I: Integer; R,B: TRect; T: TDACControlTokens;
+begin
+  C := TDACReportViewer(Control);
+  M.Root.Name := PreviewText[0];
+  M.Root.Status := Format('%d / %d, %d%%',[C.FPageIndex,C.FPageCount,C.FZoomPercent]);
+  T := TDACComponentStyle.ResolveForSurface(C,C.FThemeMode).Tokens.Controls;
+  R := C.ClientRect;
+  R.Bottom := Round(T.ReportToolbarHeight);
+  M.Add('page',M.Root.Status,acText,R);
+  R.Left := Round((C.ClientWidth - T.ReportPageWidth)/2 + T.ReportTextInset);
+  R.Right := C.ClientWidth - R.Left;
+  for I := 0 to High(PreviewText) do
+  begin
+    B := R;
+    case I of
+      0: B.Bottom := Round(T.ReportPageTop + T.ReportTitleTop);
+      1: B.Bottom := Round(T.ReportPageTop + T.ReportSubtitleTop);
+    else
+      B.Bottom := Round(T.ReportPageTop + T.ReportRowTop + (I div 2)*T.ReportRowHeight);
+      if Odd(I) then B.Left := Round(R.Right + T.ReportTextInset - T.ReportValueRight)
+      else B.Right := Round(R.Right + T.ReportTextInset - T.ReportValueRight);
+    end;
+    B.Top := B.Bottom - Round(T.ReportRowHeight);
+    M.Add('line.' + IntToStr(I),PreviewText[I],acText,B);
+  end;
+end;
+
 procedure TDACReportViewer.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeReportViewer);
   UpdatePaintBoxBounds;
   Redraw;
 end;
@@ -166,23 +206,23 @@ begin
         LTokens.ReportPageRadius, LTokens.AlphaOpaque);
       FRenderer.StrokeRoundRect(ACanvas, LPage, LTokens.InputBorder,
         LTokens.ReportPageRadius, LTokens.ReportBorderWidth, LTokens.AlphaOpaque);
-      FRenderer.Text(ACanvas, 'Relatorio de Vendas',
+      FRenderer.Text(ACanvas, PreviewText[0],
         TDACComponentStyle.FontFamily, LPage.Left + LTokens.ReportTextInset, LPage.Top + LTokens.ReportTitleTop,
         LTokens.ReportTitleTextSize, LTokens.InputText, True, LPage.Width - (LTokens.ReportTextInset * 2));
-      FRenderer.Text(ACanvas, 'Periodo: 01/05/2025 a 24/05/2025',
+      FRenderer.Text(ACanvas, PreviewText[1],
         TDACComponentStyle.FontFamily, LPage.Left + LTokens.ReportTextInset, LPage.Top + LTokens.ReportSubtitleTop,
         LTokens.ReportBodyTextSize, LTokens.InputHelper, False, LPage.Width - (LTokens.ReportTextInset * 2));
       LTop := LPage.Top + LTokens.ReportRowTop;
       FRenderer.FillRoundRect(ACanvas, TRectF.Create(LPage.Left + LTokens.ReportTextInset, LTop,
         LPage.Right - LTokens.ReportTextInset, LTop + LTokens.ReportRowHeight),
         LTokens.PopupBackground, LTokens.ReportRowRadius, LTokens.AlphaOpaque);
-      FRenderer.Text(ACanvas, 'Produto', TDACComponentStyle.FontFamily,
+      FRenderer.Text(ACanvas, PreviewText[2], TDACComponentStyle.FontFamily,
         LPage.Left + LTokens.ReportTextInset + LTokens.ReportColumnInset, LTop + LTokens.ReportToolbarBaseline - LTokens.ReportColumnInset, LTokens.ReportBodyTextSize, LTokens.InputText, True, LTokens.ReportToolbarPageWidth);
-      FRenderer.Text(ACanvas, 'Valor Total', TDACComponentStyle.FontFamily,
+      FRenderer.Text(ACanvas, PreviewText[3], TDACComponentStyle.FontFamily,
         LPage.Right - LTokens.ReportValueRight, LTop + LTokens.ReportToolbarBaseline - LTokens.ReportColumnInset, LTokens.ReportBodyTextSize, LTokens.InputText, True, LTokens.ReportToolbarPageWidth);
-      FRenderer.Text(ACanvas, 'Notebook Dell', TDACComponentStyle.FontFamily,
+      FRenderer.Text(ACanvas, PreviewText[4], TDACComponentStyle.FontFamily,
         LPage.Left + LTokens.ReportTextInset + LTokens.ReportColumnInset, LTop + LTokens.ReportRowHeight * 2, LTokens.ReportBodyTextSize, LTokens.InputText, False, LTokens.ReportTextWidth);
-      FRenderer.Text(ACanvas, 'R$ 48.750,00', TDACComponentStyle.FontFamily,
+      FRenderer.Text(ACanvas, PreviewText[5], TDACComponentStyle.FontFamily,
         LPage.Right - LTokens.ReportValueRight, LTop + LTokens.ReportRowHeight * 2, LTokens.ReportBodyTextSize, LTokens.InputText, False, LTokens.ReportValueWidth);
     finally
       ACanvas.Restore;
@@ -199,6 +239,7 @@ end;
 
 procedure TDACReportViewer.Redraw;
 begin
+  DacUIAChanged(Self);
   if (FPaintBox = nil) or (csDestroying in ComponentState) then
     Exit;
   UpdatePaintBoxBounds;

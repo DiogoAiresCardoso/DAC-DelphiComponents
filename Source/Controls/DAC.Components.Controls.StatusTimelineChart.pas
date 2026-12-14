@@ -150,6 +150,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   System.DateUtils,
   System.Generics.Collections,
   System.Generics.Defaults,
@@ -351,9 +352,44 @@ begin
   Redraw;
 end;
 
+procedure DescribeStatusTimelineChart(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACStatusTimelineChart;
+    S: TDACStatusTimelineNormalizedSegment; Area: TRectF; Previous: TDateTime;
+
+  procedure Interval(A,B: TDateTime; const Name: string);
+  var R: TRect;
+  begin
+    R := Area.Round;
+    R.Left := Round(C.TimeX(A,Area));
+    R.Right := Round(C.TimeX(B,Area));
+    M.Add(FormatDateTime('yyyymmddhhnnsszzz',A) + '.' + IntToStr(M.Items.Count),
+      Name + ', ' + DateTimeToStr(A) + ' a ' + DateTimeToStr(B),acText,R);
+  end;
+begin
+  C := TDACStatusTimelineChart(Control);
+  M.Root.Kind := acGroup;
+  M.Root.Name := 'Linha do tempo';
+  M.Root.Status := C.StateLabel(C.FCurrentState);
+  Area := C.ChartRect(TRectF.Create(C.ClientRect));
+  if Length(C.FPreparedSegments) = 0 then
+  begin
+    M.Add('empty',C.FEmptyText,acText,Area.Round);
+    Exit;
+  end;
+  Previous := C.FWindowStart;
+  for S in C.FPreparedSegments do
+  begin
+    if S.StartAt > Previous then Interval(Previous,S.StartAt,'Sem dados');
+    Interval(S.StartAt,S.FinishAt,C.StateLabel(S.State));
+    Previous := S.FinishAt;
+  end;
+  if Previous < C.FWindowFinish then Interval(Previous,C.FWindowFinish,'Sem dados');
+end;
+
 procedure TDACStatusTimelineChart.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeStatusTimelineChart);
   UpdatePaintBoxBounds;
   Redraw;
 end;
@@ -524,6 +560,7 @@ end;
 
 procedure TDACStatusTimelineChart.Redraw;
 begin
+  DacUIAChanged(Self);
   if (FPaintBox = nil) or (csDestroying in ComponentState) then
     Exit;
   if not (csLoading in ComponentState) then FPreparedSegments := BuildNormalizedSegments;

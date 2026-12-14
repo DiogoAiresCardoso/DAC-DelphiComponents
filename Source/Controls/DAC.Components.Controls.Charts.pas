@@ -43,6 +43,7 @@ type
     FStart: Int64;
     FDuration: Double;
     FShowAt,FHideAt: UInt64;
+    FMarkGeneration, FKeyboardMark: Integer;
     FLastHit: Integer;
     FFrames,FReads,FAllocations: Integer;
     FPresenting: Boolean;
@@ -120,7 +121,8 @@ procedure UnregisterDACChartDataSetAdapter(const Adapter: TDACChartDataSetAdapte
 
 implementation
 
-uses System.Math, System.DateUtils, System.IOUtils, Vcl.Imaging.pngimage;
+uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host, System.Math, System.DateUtils, System.IOUtils, Vcl.Imaging.pngimage;
 
 var Adapters: TList<TDACChartDataSetAdapter>;
 const ChartTimer = $DACA;
@@ -145,6 +147,7 @@ begin
   ControlStyle:=ControlStyle+[csOpaque]; DoubleBuffered:=False;
   Width:=720; Height:=420; TabStop:=True;
   FEffectiveDpi:=96; FMouse:=PointF(-1,-1);
+  FKeyboardMark := -1;
   FLastHit:=-1;
   FFront:=TDACChartSurface.Create; FBack:=TDACChartSurface.Create;
   FFrameTimes:=TList<Double>.Create;
@@ -178,6 +181,7 @@ function TDACChart.SaveJSON: string;
 begin Result:=FOptions.JSON; end;
 procedure TDACChart.OptionsChanged(Sender: TObject);
 begin
+  DacUIAChanged(Self);
   FConfigured:=False; FDirty:=True;
   if HandleAllocated and not FPosted then begin FPosted:=True; PostMessage(Handle,WM_APP+$461,0,0); end;
 end;
@@ -231,6 +235,8 @@ begin
       if FDataCache<>nil then CSet(D,'source',TJSONValue(FDataCache.Clone));
     end;
     FEngine.Configure(O.ToJSON); FConfigured:=True;
+    Inc(FMarkGeneration);
+    FKeyboardMark := -1;
     V:=CJ(O,'animation');
     FRunning:=(TDACChartTypes.Switch(V,'animation') in [dcswDefault,dcswAuto,dcswTrue]) and not (csDesigning in ComponentState) and HandleAllocated;
     if FEngine.DataCount>CN(CJ(O,'animationThreshold'),2000) then FRunning:=False;
@@ -255,6 +261,7 @@ begin
   if (FBack.Width<>W) or (FBack.Height<>H) then Inc(FAllocations);
   FEngine.Render(FBack,W,H,FEffectiveDpi,FMouse,Progress);
   Temp:=FFront; FFront:=FBack; FBack:=Temp; FDirty:=False;
+    if Progress >= 1 then DacUIAChanged(Self);
   FLastFrameMs:=(TStopwatch.GetTimeStamp-Started)*1000/TStopwatch.Frequency;
   FFrameTimes.Add(FLastFrameMs);
   if FFrameTimes.Count>10000 then FFrameTimes.Delete(0);
@@ -313,11 +320,89 @@ begin
 end;
 procedure TDACChart.Resize;
 begin inherited; FDirty:=True; if HandleAllocated then Invalidate; end;
+procedure DescribeChart(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACChart;
+    I,Generation: Integer; Title: string; Mark: TDACChartMark;
+    A: TDACAccessibleItem; Mode: TDACChartSelection; Selected: Boolean;
+
+  function Activate(Index: Integer): TDACAction;
+  begin
+    Result := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+      var V: TDACChartMark; Active: Boolean;
+      begin
+        if (Generation <> C.FMarkGeneration) or not C.FConfigured or
+          (Index >= C.FEngine.Marks.Count) then Exit;
+        V := C.FEngine.Marks[Index];
+        if (Op = opInvoke) and (V.SeriesIndex >= 0) then
+        begin
+          if Assigned(C.FOnPointClick) then
+            C.FOnPointClick(C,V.SeriesIndex,V.DataIndex,V.Name,V.Value);
+          Exit;
+        end;
+        if Op = opSelect then
+        begin
+          C.FEngine.MarkSelection(Index,Active);
+          if Active then Exit;
+        end;
+        C.FEngine.ActivateMark(Index);
+        C.FDirty := True;
+        C.Invalidate;
+      end;
+  end;
+begin
+  C := TDACChart(Control);
+  M.Root.Name := 'Grafico';
+  M.Root.Kind := acGroup;
+  if not C.FConfigured then Exit;
+  Generation := C.FMarkGeneration;
+  M.Root.Status := IntToStr(C.FEngine.DataCount) + ' pontos';
+  for I := 0 to C.FEngine.Marks.Count - 1 do
+  begin
+    Mark := C.FEngine.Marks[I];
+    Title := Mark.Name;
+    if Mark.Kind = dcmkPrevious then Title := 'Legenda anterior'
+    else if Mark.Kind = dcmkNext then Title := 'Proxima legenda'
+    else if Mark.SeriesIndex >= 0 then
+      Title := Title + ', ' + FloatToStr(Mark.Value);
+    A := M.Add(Format('%d.mark.%d.%d.%d.%s',[Generation,I,Mark.SeriesIndex,
+      Mark.DataIndex,Mark.Name]),Title,acText,Mark.Bounds.Round);
+    A.ID := Format('%s.mark.%d.%d.%d',[C.Name,Mark.SeriesIndex,Mark.DataIndex,I]);
+    Mode := C.FEngine.MarkSelection(I,Selected);
+    if Mark.Kind in [dcmkPrevious,dcmkNext] then
+    begin
+      A.Kind := acButton;
+      A.Patterns := [apInvoke];
+    end
+    else if Mode = dcseMultiple then
+    begin
+      A.Kind := acButton;
+      A.State := Ord(Selected);
+      A.Patterns := [apToggle];
+    end
+    else if Mode = dcseSingle then
+    begin
+      A.Kind := acListItem;
+      A.Selected := Selected;
+      A.Patterns := [apSelect];
+      Include(M.Root.Patterns,apSelection);
+    end;
+    if (Mark.SeriesIndex >= 0) and Assigned(C.FOnPointClick) then
+    begin
+      if A.Kind = acText then A.Kind := acButton;
+      Include(A.Patterns,apInvoke);
+    end;
+    A.Focused := M.Root.Focused and (C.FKeyboardMark = I);
+    A.Focusable := A.Patterns <> [];
+    A.Act := Activate(I);
+  end;
+end;
+
 procedure TDACChart.CreateWnd;
 type TGetDpi = function(W: HWND): UINT; stdcall;
 var Proc: TGetDpi;
 begin
-  inherited; @Proc:=GetProcAddress(GetModuleHandle('user32.dll'),'GetDpiForWindow');
+  inherited;
+  DacUIAAttach(Self,DescribeChart); @Proc:=GetProcAddress(GetModuleHandle('user32.dll'),'GetDpiForWindow');
   if Assigned(Proc) then FEffectiveDpi:=Proc(Handle);
   OptionsChanged(Self);
 end;
@@ -364,6 +449,7 @@ end;
 procedure TDACChart.MouseDown(Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
 var I: Integer; Mark: TDACChartMark;
 begin
+  DacUIAChanged(Self);
   inherited;
   if Button<>mbLeft then Exit;
   FMouse:=PointF(X,Y);
@@ -374,8 +460,36 @@ begin
   FEngine.Activate(PointF(X,Y)); FDirty:=True; Invalidate;
 end;
 procedure TDACChart.KeyDown(var Key: Word; Shift: TShiftState);
+var Mark: TDACChartMark;
 begin
   inherited;
+  if (Shift = []) and (FEngine.Marks.Count > 0) and DacUIAInstalled(Self) then
+  begin
+    if Key in [VK_LEFT,VK_RIGHT] then
+    begin
+      if Key = VK_LEFT then Dec(FKeyboardMark) else Inc(FKeyboardMark);
+      if FKeyboardMark < 0 then FKeyboardMark := FEngine.Marks.Count - 1;
+      if FKeyboardMark >= FEngine.Marks.Count then FKeyboardMark := 0;
+      FMouse := FEngine.Marks[FKeyboardMark].Bounds.CenterPoint;
+      FDirty := True;
+      Invalidate;
+      DacUIAChanged(Self);
+      Key := 0;
+    end
+    else if (Key in [VK_SPACE,VK_RETURN]) and (FKeyboardMark >= 0) and
+        (FKeyboardMark < FEngine.Marks.Count) then
+    begin
+      Mark := FEngine.Marks[FKeyboardMark];
+      FEngine.ActivateMark(FKeyboardMark);
+      FDirty := True;
+      Invalidate;
+      DacUIAChanged(Self);
+      Key := 0;
+      if (Mark.SeriesIndex >= 0) and Assigned(FOnPointClick) then
+        FOnPointClick(Self,Mark.SeriesIndex,Mark.DataIndex,Mark.Name,Mark.Value);
+      Exit;
+    end;
+  end;
   if Key=VK_ESCAPE then begin FMouse:=PointF(-1,-1); FDirty:=True; Invalidate; Key:=0; end;
 end;
 procedure TDACChart.Notification(AComponent: TComponent; Operation: TOperation);

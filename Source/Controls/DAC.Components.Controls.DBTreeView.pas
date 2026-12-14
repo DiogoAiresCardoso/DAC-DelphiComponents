@@ -11,6 +11,7 @@ uses
   DAC.Components.Controls.DBTreeView.Columns,
   DAC.Components.Controls.DBTreeView.Roots,
   DAC.Components.Controls.DBTreeView.Model,
+  DAC.Components.Controls.TreeView.Accessibility,
   DAC.Components.Controls.DBTreeView.DataLink,
   DAC.Components.Controls.DBTreeView.Painter;
 
@@ -165,7 +166,8 @@ type
 
 implementation
 
-uses System.Math, DAC.Components.DesignSystem.ComponentStyle,
+uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host, System.Math, DAC.Components.DesignSystem.ComponentStyle,
   DAC.Components.DesignSystem.DBTreeTokens;
 
 type
@@ -349,7 +351,8 @@ begin
 end;
 
 procedure TDACDBTreeView.SetReadOnly(Value: Boolean);
-begin FReadOnly := Value; Invalidate; end;
+begin
+  DacUIAChanged(Self); FReadOnly := Value; Invalidate; end;
 procedure TDACDBTreeView.SetThemeMode(Value: TDACThemeMode);
 begin FThemeMode := Value; Invalidate; end;
 procedure TDACDBTreeView.ThemeChanged(Sender: TObject);
@@ -386,8 +389,52 @@ begin
   if FDirty then Refresh;
 end;
 
+procedure DescribeDBTreeView(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACDBTreeView;
+    L: TDACDBTreeLayout; Revision: Integer;
+begin
+  C := TDACDBTreeView(Control);
+  M.Root.Kind := acTree;
+  M.Root.Name := C.Hint;
+  if not C.FValid or C.FDirty or (C.FModel = nil) then Exit;
+  Revision := C.FGeneration;
+  L := C.FPainter.Layout(C.Width,C.Height,C.EffectiveDpi,C.FModel,
+    C.FColumns,C.FTopRow,C.FHorizontalOffset);
+  DescribeTree(M,C.FModel,C.FPainter,L,C.EffectiveDpi,C.FLoadCount,
+    C.FSelectedToken,C.FReadOnly,
+    procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+    var N: TDACDBTreeNode; K: Variant;
+    begin
+      if C.FDirty or not C.FValid or (Revision <> C.FGeneration) then Exit;
+      if Op = opScrollTo then
+      begin
+        if X >= 0 then C.FHorizontalOffset := Round(X*L.MaxHorizontalOffset / 100);
+        if Y >= 0 then C.FTopRow := Round(Y*L.MaxTopRow / 100);
+        C.ClampScroll;
+        C.Invalidate;
+        Exit;
+      end;
+      N := C.FModel.FindToken(Key);
+      if N = nil then Exit;
+      K := N.Key;
+      case Op of
+        opSelect: C.Navigate(K,tcrUser);
+        opExpand: C.Expand(K);
+        opCollapse: C.Collapse(K);
+        opToggle: if not C.TrySetChecked(K,not N.Checked,tcrUser) then
+          raise EInvalidOperation.Create('Check rejected');
+        opScrollIntoView: begin
+          C.FTopRow := N.VisibleIndex;
+          C.ClampScroll;
+          C.Invalidate;
+        end;
+      end;
+    end);
+end;
+
 procedure TDACDBTreeView.CreateWnd;
-begin inherited; if FDirty then RequestRefresh; end;
+begin inherited;
+  DacUIAAttach(Self,DescribeDBTreeView); if FDirty then RequestRefresh; end;
 procedure TDACDBTreeView.Loaded;
 begin inherited; Refresh; end;
 procedure TDACDBTreeView.BeginUpdate;
@@ -487,6 +534,7 @@ var
   Removed: TArray<string>; Token, ErrorText: string; ErrorKey: Variant;
   Watch: TDACDBTreeDataSetWatch;
 begin
+  DacUIAChanged(Self);
   if FDestroying or (FLock > 0) or (FUpdateCount > 0) or
     (csLoading in ComponentState) then begin FDirty := True; Exit; end;
   ObserveDataSet;
@@ -641,6 +689,7 @@ procedure TDACDBTreeView.ChangeCurrent(const Key: Variant; const Token: string;
   const Reason: TDACDBTreeChangeReason);
 var OldKey, StableKey: Variant;
 begin
+  DacUIAChanged(Self);
   if Token = FSelectedToken then Exit;
   OldKey := FSelectedKey;
   StableKey := Key;
@@ -719,6 +768,7 @@ end;
 procedure TDACDBTreeView.LinkChanged(Sender: TObject; Change: TDACDBTreeLinkChange; Field: TField);
 var Snapshot: TDACDBTreeNode;
 begin
+  DacUIAChanged(Self);
   if FDestroying then Exit;
   ObserveDataSet;
   if FLock > 0 then
@@ -893,6 +943,7 @@ function TDACDBTreeView.TrySetChecked(const Key: Variant; Checked: Boolean;
   Reason: TDACDBTreeChangeReason): Boolean;
 var StableKey: Variant;
 begin
+  DacUIAChanged(Self);
   Result := False;
   if FChecking then Exit;
   StableKey := Key;
@@ -1001,6 +1052,7 @@ end;
 
 procedure TDACDBTreeView.RebuildProjection;
 begin
+  DacUIAChanged(Self);
   if FUpdateCount > 0 then Exit;
   FModel.BuildVisible(FSearchText);
   ClampScroll;
@@ -1045,6 +1097,7 @@ end;
 procedure TDACDBTreeView.ClampScroll;
 var L: TDACDBTreeLayout;
 begin
+  DacUIAChanged(Self);
   if FPainter = nil then Exit;
   L := FPainter.Layout(Width, Height, EffectiveDpi, FModel, FColumns, FTopRow, FHorizontalOffset);
   FTopRow := L.TopRow;

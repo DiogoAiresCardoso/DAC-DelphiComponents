@@ -53,10 +53,10 @@ type
     procedure DrawTextItems;
     procedure QueueText(const AText: string; const ABounds, AClip: TRect;
       AColor: TAlphaColor; AAlignment: TAlignment; ABold: Boolean = False);
+  public
     procedure GlyphRects(const ALayout: TDACTreeLayout;
       ANode: TDACTreeModelNode; AVisibleRow, ADpi: Integer;
       out AExpander, ACheck: TRect);
-  public
     constructor Create;
     destructor Destroy; override;
     class function HeaderHeight(ADpi: Integer): Integer; static;

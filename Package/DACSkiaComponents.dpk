@@ -39,6 +39,10 @@ requires
   Skia.Package.RTL;
 
 contains
+  DAC.Components.Controls.TreeView.Accessibility in '..\Source\Controls\DAC.Components.Controls.TreeView.Accessibility.pas',
+  DAC.Components.Accessibility.Model in '..\Source\Core\DAC.Components.Accessibility.Model.pas',
+  DAC.Components.UIA.Interop in '..\Source\Windowing\DAC.Components.UIA.Interop.pas',
+  DAC.Components.UIA.Host in '..\Source\Windowing\DAC.Components.UIA.Host.pas',
   DAC.Components.DesignSystem.BackdropTokens in '..\Source\DesignSystem\DAC.Components.DesignSystem.BackdropTokens.pas',
   DAC.Components.Controls.Backdrop.Types in '..\Source\Controls\DAC.Components.Controls.Backdrop.Types.pas',
   DAC.Components.Controls.Backdrop.Geometry in '..\Source\Controls\DAC.Components.Controls.Backdrop.Geometry.pas',

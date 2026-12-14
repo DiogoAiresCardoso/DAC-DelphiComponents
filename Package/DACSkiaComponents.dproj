@@ -62,6 +62,10 @@
         <DCCReference Include="..\Source\Windowing\DAC.Components.WindowSession.pas"/>
         <DCCReference Include="..\Source\Windowing\DAC.Components.WindowDiscovery.pas"/>
         <DCCReference Include="..\Source\Windowing\DAC.Components.WindowManager.pas"/>
+        <DCCReference Include="..\Source\Core\DAC.Components.Accessibility.Model.pas"/>
+        <DCCReference Include="..\Source\Windowing\DAC.Components.UIA.Interop.pas"/>
+        <DCCReference Include="..\Source\Windowing\DAC.Components.UIA.Host.pas"/>
+        <DCCReference Include="..\Source\Controls\DAC.Components.Controls.TreeView.Accessibility.pas"/>
         <DCCReference Include="..\Source\Skia\DAC.Components.Skia.Contour.pas"/>
         <DCCReference Include="..\Source\Skia\DAC.Components.Skia.BoxFill.pas"/>
         <DCCReference Include="..\Source\Skia\DAC.Components.Skia.BoxBorder.pas"/>

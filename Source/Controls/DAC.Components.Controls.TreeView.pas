@@ -11,6 +11,7 @@ uses
   DAC.Components.Controls.TreeView.Item,
   DAC.Components.Controls.TreeView.Items,
   DAC.Components.Controls.TreeView.Model,
+  DAC.Components.Controls.TreeView.Accessibility,
   DAC.Components.Controls.TreeView.Columns,
   DAC.Components.Controls.TreeView.Roots,
   DAC.Components.Controls.TreeView.Painter;
@@ -97,6 +98,7 @@ type
     procedure WMCaptureChanged(var M: TMessage); message WM_CAPTURECHANGED;
     procedure CMCancelMode(var M: TCMCancelMode); message CM_CANCELMODE;
   protected
+    procedure CreateWnd; override;
     procedure Loaded; override;
     procedure Paint; override;
     procedure Resize; override;
@@ -170,8 +172,58 @@ type
 
 implementation
 
-uses System.Math, DAC.Components.DesignSystem.ComponentStyle,
+uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host, System.Math, DAC.Components.DesignSystem.ComponentStyle,
   DAC.Components.DesignSystem.DBTreeTokens;
+
+procedure DescribeTreeView(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACTreeView;
+    L: TDACTreeLayout; Revision: Integer;
+begin
+  C := TDACTreeView(Control);
+  M.Root.Kind := acTree;
+  M.Root.Name := C.Hint;
+  if not C.FValid or C.FDirty or (C.FModel = nil) then Exit;
+  Revision := C.FRevision;
+  L := C.FPainter.Layout(C.Width,C.Height,C.EffectiveDpi,C.FModel,
+    C.FColumns,C.FTopRow,C.FHorizontalOffset);
+  DescribeTree(M,C.FModel,C.FPainter,L,C.EffectiveDpi,C.FLoadCount,
+    C.FSelectedToken,C.FReadOnly,
+    procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+    var N: TDACTreeModelNode; K: Variant;
+    begin
+      if C.FDirty or not C.FValid or (Revision <> C.FRevision) then Exit;
+      if Op = opScrollTo then
+      begin
+        if X >= 0 then C.FHorizontalOffset := Round(X*L.MaxHorizontalOffset / 100);
+        if Y >= 0 then C.FTopRow := Round(Y*L.MaxTopRow / 100);
+        C.ClampScroll;
+        C.Invalidate;
+        Exit;
+      end;
+      N := C.FModel.FindToken(Key);
+      if N = nil then Exit;
+      K := N.Key;
+      case Op of
+        opSelect: C.Navigate(K,tcrUser);
+        opExpand: C.Expand(K);
+        opCollapse: C.Collapse(K);
+        opToggle: if not C.TrySetChecked(K,not N.Checked,tcrUser) then
+          raise EInvalidOperation.Create('Check rejected');
+        opScrollIntoView: begin
+          C.FTopRow := N.VisibleIndex;
+          C.ClampScroll;
+          C.Invalidate;
+        end;
+      end;
+    end);
+end;
+
+procedure TDACTreeView.CreateWnd;
+begin
+  inherited;
+  DacUIAAttach(Self,DescribeTreeView);
+end;
 
 constructor TDACTreeView.Create(AOwner: TComponent);
 var Metrics: TDACDBTreeTokens;
@@ -245,9 +297,11 @@ begin
 end;
 
 procedure TDACTreeView.SetReadOnly(Value: Boolean);
-begin FReadOnly := Value; Invalidate; end;
+begin
+  DacUIAChanged(Self); FReadOnly := Value; Invalidate; end;
 procedure TDACTreeView.SetShowCheckBoxes(Value: Boolean);
-begin FShowCheckBoxes := Value; FPainter.ShowCheckBoxes := Value; Invalidate; end;
+begin
+  DacUIAChanged(Self); FShowCheckBoxes := Value; FPainter.ShowCheckBoxes := Value; Invalidate; end;
 procedure TDACTreeView.SetThemeMode(Value: TDACThemeMode);
 begin FThemeMode := Value; Invalidate; end;
 procedure TDACTreeView.ThemeChanged(Sender: TObject);
@@ -380,6 +434,7 @@ procedure TDACTreeView.Refresh;
 var Candidate: TDACTreeModel<TDACTreeModelNode>; N: TDACTreeModelNode;
   I: Integer; ErrorText: string; ErrorKey, Current: Variant;
 begin
+  DacUIAChanged(Self);
   if FDestroying or (FLock > 0) or (FUpdateCount > 0) or
     (csLoading in ComponentState) then begin FDirty := True; Exit; end;
   Candidate := TDACTreeModel<TDACTreeModelNode>.Create;
@@ -413,6 +468,7 @@ procedure TDACTreeView.ItemsChanged(Sender: TObject; Item: TDACTreeItem; Structu
 var N: TDACTreeModelNode; WasChecked, NewChecked: Boolean;
   StableKey: Variant; Obj: TObject; Revision: Integer; Token: string;
 begin
+  DacUIAChanged(Self);
   Inc(FRevision);
   if FDestroying or (FLock > 0) then Exit;
   FDirty := True;
@@ -530,6 +586,7 @@ end;
 procedure TDACTreeView.ChangeCurrent(const Key: Variant; Reason: TDACTreeChangeReason);
 var N: TDACTreeModelNode; OldKey, StableKey: Variant; Token: string; Obj: TObject;
 begin
+  DacUIAChanged(Self);
   StableKey := Key;
   N := nil;
   if FValid and not VarIsNull(StableKey) and not VarIsEmpty(StableKey) then N := FModel.Find(StableKey);
@@ -572,6 +629,7 @@ function TDACTreeView.TrySetChecked(const Key: Variant; Checked: Boolean;
 var N: TDACTreeModelNode; Item: TDACTreeItem; StableKey: Variant; Obj: TObject;
   Revision: Integer; Allow: Boolean;
 begin
+  DacUIAChanged(Self);
   Result := False;
   if FChecking or not FValid or FDirty or FReadOnly or not Enabled then Exit;
   if (Reason = tcrUser) and not FShowCheckBoxes then Exit;
@@ -605,6 +663,7 @@ begin
 end;
 procedure TDACTreeView.RebuildProjection;
 begin
+  DacUIAChanged(Self);
   if FUpdateCount > 0 then Exit;
   FModel.BuildVisible(FSearchText); ClampScroll; Invalidate;
 end;
@@ -647,6 +706,7 @@ end;
 procedure TDACTreeView.ClampScroll;
 var L: TDACTreeLayout;
 begin
+  DacUIAChanged(Self);
   if FPainter = nil then Exit;
   L := FPainter.Layout(Width, Height, EffectiveDpi, FModel, FColumns, FTopRow, FHorizontalOffset);
   FTopRow := L.TopRow;

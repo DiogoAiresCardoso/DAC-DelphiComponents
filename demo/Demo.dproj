@@ -102,6 +102,8 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="Demo.ValidacaoSkia.pas"/>
+        <DCCReference Include="Demo.ValidacaoUIA.Cliente.pas"/>
+        <DCCReference Include="Demo.ValidacaoUIA.pas"/>
         <DCCReference Include="Demo.Icone.pas"/>
         <DCCReference Include="Demo.ValidacaoJanela.pas"/>
         <DCCReference Include="Demo.Dados.pas"/>

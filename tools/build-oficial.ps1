@@ -8,6 +8,7 @@ param(
     [ValidateSet('Debug','Release')]
     [string]$SkiaLibrary = 'Debug',
     [switch]$Validar,
+    [switch]$ValidarUIA,
     [switch]$Capturar
 )
 $ErrorActionPreference = 'Stop'
@@ -79,6 +80,32 @@ function Invoke-DacDemo([string]$Mode) {
     }
 }
 
+function Invoke-DacUIA([string]$Mode, [string]$Case, [string[]]$Options) {
+    $dir = Join-Path $root "Build\Exe\Win32\$Mode"
+    $evidence = Join-Path $logs "Demo\Win32\$Mode"
+    $arguments = @('-validar-uia', '-evidencias-locais') + $Options
+    $path = 'ValidacaoUIA.log'
+    $expected = 'PASS UIA 32/32'
+    if ($Case -eq 'reversao') { $expected = 'PASS UIA REVERSAO' }
+    if ($Case -eq 'base') {
+        $path = 'ValidacaoUIA-base.log'
+        $expected = 'BASE UIA'
+    }
+    $log = Join-Path $evidence $path
+    Write-Output "UI Automation $Mode $Case"
+    $process = Start-Process -FilePath (Join-Path $dir 'Demo.exe') -WorkingDirectory $evidence -ArgumentList $arguments -WindowStyle Normal -PassThru
+    if (-not $process.WaitForExit(120000)) { throw "Demo aguardando resposta. PID $($process.Id)" }
+    $lines = Get-Content -LiteralPath $log
+    $lines | Select-Object -Last 2
+    if ($Case -notin @('base','claro')) {
+        Copy-Item -LiteralPath $log -Destination (Join-Path $evidence "ValidacaoUIA-$Case.log") -Force
+    }
+    if (($process.ExitCode -ne 0) -or ($lines[-1] -ne $expected) -or ($lines[0] -ne "Demo UIA Win32 pid=$($process.Id)")) {
+        $lines | Select-String -Pattern '^FAIL'
+        throw "Falha no UI Automation - $log"
+    }
+}
+
 $environment = @{
     BDS = $BdsRoot
     BDSINCLUDE = "$BdsRoot\include"
@@ -103,6 +130,16 @@ try {
         Invoke-DacPackages $mode
         Invoke-DacBuild 'demo\Demo.dproj' $mode
         if ($Validar -or $Capturar) { Invoke-DacDemo $mode }
+        if ($ValidarUIA) {
+            Invoke-DacUIA $mode 'base' @('-uia-base')
+            Invoke-DacUIA $mode 'reversao' @('-uia-sem-botoes')
+            if ($mode -eq 'Release') {
+                Invoke-DacUIA $mode 'nativa' @('-uia-completo','-janela-nativa')
+                Invoke-DacUIA $mode 'sistema' @('-uia-completo','-janela-sistema')
+            }
+            Invoke-DacUIA $mode 'escuro' @('-uia-completo','-uia-escuro')
+            Invoke-DacUIA $mode 'claro' @('-uia-completo')
+        }
     }
 } finally {
     foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }

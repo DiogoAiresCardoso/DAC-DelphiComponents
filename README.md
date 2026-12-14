@@ -14,6 +14,10 @@ O [guia de UI Automation](docs/arquitetura/implementacao-uiautomation-dac.md) ex
 
 Consulte o [relatório de migração do motor Skia](docs/arquitetura/migracao-skia.md) para conferir as mudanças, a validação e as pendências de cada família.
 
+## Como construir componentes
+
+O [manual de desenvolvimento da DAC](docs/desenvolvimento/README.md) acompanha uma caixa de seleção desde o primeiro requisito até a instalação e o teste no Demo oficial. Inclui [renderização e texto](docs/desenvolvimento/02-renderizacao.md), [diagnóstico de cintilação](docs/desenvolvimento/03-cintilacao.md), [implementação de UI Automation](docs/desenvolvimento/04-uia-provedor.md), [validação por COM](docs/desenvolvimento/05-uia-validacao.md) e a [matriz das 32 classes](docs/desenvolvimento/06-referencia.md).
+
 ## Catálogo de componentes
 
 Escolha um componente para ver a unit, os passos de configuração no formulário, um exemplo em Delphi e as propriedades ou eventos usados na integração. As imagens mostram os controles em execução.

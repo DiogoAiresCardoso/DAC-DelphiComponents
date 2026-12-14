@@ -18,11 +18,15 @@ O projeto da galeria usa Delphi 10.2 Tokyo e VCL Win32. Use uma versão do Skia4
 
 ## Barra de título opcional
 
-Para adotar a [barra de título da DAC](../arquitetura/janelas-dac.md), inclua também `Source/Windowing` no caminho de busca dos fontes e instale `TDACWindowManager` no programa. Os formulários mantêm seus DFMs e eventos. A instalação dos pacotes na IDE deixa o serviço desligado.
+Para adotar a [barra de título da DAC](../arquitetura/janelas-dac.md), instale `TDACWindowManager` no programa. Os formulários mantêm seus DFMs e eventos. A instalação dos pacotes na IDE deixa o serviço desligado.
+
+## Dependências de UI Automation
+
+Ao compilar os fontes, mantenha `Source/Windowing` no caminho de busca mesmo com a barra de título e a automação desligadas. Vários controles usam a unit `DAC.Components.UIA.Host` durante a compilação. A [ativação no programa](../arquitetura/implementacao-uiautomation-dac.md) é opcional. Consulte o [manual de desenvolvimento](../desenvolvimento/README.md) para criar, registrar e verificar uma classe nova.
 
 ## Criar por código
 
-Inclua no `uses` a unit indicada na ficha do controle. Em um projeto compilado a partir dos fontes, inclua no caminho de busca as pastas `Source/Core`, `Source/DesignSystem`, `Source/Skia`, `Source/Controls` e `Source/Hooks`, além das dependências Skia. Para DFM carregado sem pacote registrado, inclua `DAC.Components.Controls.Register` no executável para registrar as classes da suíte.
+Inclua no `uses` a unit indicada na ficha do controle. Em um projeto compilado a partir dos fontes, inclua no caminho de busca as pastas `Source/Core`, `Source/Windowing`, `Source/DesignSystem`, `Source/Skia`, `Source/Controls` e `Source/Hooks`, além das dependências Skia. Para DFM carregado sem pacote registrado, inclua `DAC.Components.Controls.Register` no executável para registrar as classes da suíte.
 
 No exemplo, o formulário é o dono do botão e, por isso, o libera ao ser destruído. `Parent` indica onde o botão aparece. Para uma caixa dentro de uma aba, por exemplo, o formulário continua sendo o dono e a `TTabSheet` passa a ser o `Parent`.
 

@@ -64,6 +64,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   DAC.Components.DesignSystem.ColorTokens,
   DAC.Components.DesignSystem.ComponentStyle,
   DAC.Components.DesignSystem.ControlTokens,
@@ -110,9 +111,25 @@ begin
   Redraw;
 end;
 
+procedure DescribeStatusBar(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACStatusBar;
+    R: TRect;
+begin
+  C := TDACStatusBar(Control);
+  M.Root.Kind := acStatusBar;
+  M.Root.IsContent := False;
+  R := C.ClientRect;
+  R.Right := C.ClientWidth div 2;
+  if C.FLeftText <> '' then M.Add('left',C.FLeftText,acText,R);
+  R.Left := R.Right;
+  R.Right := C.ClientWidth;
+  if C.FRightText <> '' then M.Add('right',C.FRightText,acText,R);
+end;
+
 procedure TDACStatusBar.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeStatusBar);
   UpdatePaintBoxBounds;
   Redraw;
 end;
@@ -167,6 +184,7 @@ end;
 
 procedure TDACStatusBar.Redraw;
 begin
+  DacUIAChanged(Self);
   if (FPaintBox = nil) or (csDestroying in ComponentState) then
     Exit;
   UpdatePaintBoxBounds;

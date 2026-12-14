@@ -144,6 +144,8 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
+  DAC.Components.Controls.SystemText,
   System.Math,
   Vcl.Forms,
   DAC.Components.Controls.Button,
@@ -531,9 +533,25 @@ begin
   Redraw;
 end;
 
+procedure DescribeGridContainer(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACGridContainer; I: Integer; LabelControl: TDACSystemText;
+begin
+  C := TDACGridContainer(Control);
+  for I := 0 to C.ControlCount - 1 do
+    if C.Controls[I] is TDACSystemText then
+    begin
+      LabelControl := TDACSystemText(C.Controls[I]);
+      if LabelControl.Visible and (LabelControl.Name <> '') and (LabelControl.Text <> '') then
+        M.Add(LabelControl.Name,LabelControl.Text,acText,LabelControl.BoundsRect);
+    end;
+  M.Root.IsContent := False;
+  M.Root.Name := C.Hint;
+end;
+
 procedure TDACGridContainer.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeGridContainer);
   ApplyAppearance;
   ApplyLayout;
   UpdateChromeBounds;

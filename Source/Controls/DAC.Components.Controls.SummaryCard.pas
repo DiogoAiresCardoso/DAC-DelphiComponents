@@ -167,6 +167,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   System.Math,
   System.SysUtils,
   DAC.Components.DesignSystem.ColorTokens,
@@ -319,9 +320,22 @@ begin
       (Controls[I].Owner = Root) then Proc(Controls[I]);
 end;
 
+procedure DescribeSummaryCard(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACSummaryCard;
+    L: TDACSummaryCardTextLayout;
+begin
+  C := TDACSummaryCard(Control);
+  M.Root.Kind := acGroup;
+  M.Root.Name := C.FTitle;
+  L := C.TextLayout;
+  if C.FValue <> '' then M.Add('value',C.FValue,acText,L.ValueBounds);
+  if C.FFooterText <> '' then M.Add('footer',C.FFooterText,acText,L.FooterBounds);
+end;
+
 procedure TDACSummaryCard.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeSummaryCard);
   ApplyAppearance;
   UpdatePaintBoxBounds;
   Redraw;
@@ -690,6 +704,7 @@ end;
 
 procedure TDACSummaryCard.Redraw;
 begin
+  DacUIAChanged(Self);
   if (FPaintBox = nil) or (csDestroying in ComponentState) then Exit;
   UpdateTextHeight;
   UpdatePaintBoxBounds;

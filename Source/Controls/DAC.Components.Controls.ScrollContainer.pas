@@ -120,6 +120,8 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
+  DAC.Components.Controls.SystemText,
   System.Math,
   DAC.Components.Controls.NativeWindowTheme,
   DAC.Components.DesignSystem.ColorTokens,
@@ -322,9 +324,45 @@ begin
     ((LWindow = Handle) or IsChild(Handle, LWindow));
 end;
 
+procedure DescribeScrollContainer(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACScrollContainer; I: Integer; LabelControl: TDACSystemText;
+    DX,DY: Integer;
+begin
+  C := TDACScrollContainer(Control);
+  for I := 0 to C.ControlCount - 1 do
+    if C.Controls[I] is TDACSystemText then
+    begin
+      LabelControl := TDACSystemText(C.Controls[I]);
+      if LabelControl.Visible and (LabelControl.Name <> '') and (LabelControl.Text <> '') then
+        M.Add(LabelControl.Name,LabelControl.Text,acText,LabelControl.BoundsRect);
+    end;
+  M.Root.Name := C.Hint;
+  M.Root.IsContent := False;
+  DX := C.HorzScrollBar.Range - C.ClientWidth;
+  DY := C.VertScrollBar.Range - C.ClientHeight;
+  if (DX <= 0) and (DY <= 0) then Exit;
+  if DX > 0 then
+  begin
+    M.Root.ScrollX := C.HorzScrollBar.Position * 100.0 / DX;
+    M.Root.ViewX := C.ClientWidth * 100.0 / C.HorzScrollBar.Range;
+  end;
+  if DY > 0 then
+  begin
+    M.Root.ScrollY := C.VertScrollBar.Position * 100.0 / DY;
+    M.Root.ViewY := C.ClientHeight * 100.0 / C.VertScrollBar.Range;
+  end;
+  M.Root.Patterns := [apScroll];
+  M.Root.Act := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+    begin
+      if X >= 0 then C.HorzScrollBar.Position := Round(DX * X / 100);
+      if Y >= 0 then C.VertScrollBar.Position := Round(DY * Y / 100);
+    end;
+end;
+
 procedure TDACScrollContainer.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeScrollContainer);
   ApplyAppearance;
   UpdateScrollBars;
   ApplyDACNativeScrollBarTheme(Self, FThemeMode);

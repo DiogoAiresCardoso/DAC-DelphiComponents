@@ -142,6 +142,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   Winapi.Windows,
   System.Math,
   DAC.Components.DesignSystem.ColorTokens,
@@ -296,9 +297,29 @@ begin
   end;
 end;
 
+procedure DescribeBadge(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACBadge;
+    B: TDACAccessibleItem;
+begin
+  C := TDACBadge(Control);
+  M.Root.Kind := acText;
+  M.Root.Name := C.Caption;
+  if C.FShowClose and Assigned(C.FOnCloseClick) then
+  begin
+    M.Root.Kind := acGroup;
+    B := M.Add('close','Remover ' + C.Caption,acButton,C.CloseRect);
+    B.Patterns := [apInvoke];
+    B.Act := procedure(Op: TDACOperation; const Key: string; X,Y: Double; const Text: string)
+      begin
+        if C.FShowClose and Assigned(C.FOnCloseClick) then C.FOnCloseClick(C);
+      end;
+  end;
+end;
+
 procedure TDACBadge.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeBadge);
   UpdatePaintBoxBounds;
   InvalidateBadge;
 end;
@@ -329,6 +350,7 @@ end;
 
 procedure TDACBadge.InvalidateBadge;
 begin
+  DacUIAChanged(Self);
   UpdatePaintBoxBounds;
   if (FPaintBox = nil) or (csDestroying in ComponentState) then
     Exit;
@@ -533,6 +555,7 @@ end;
 
 procedure TDACBadge.Redraw;
 begin
+  DacUIAChanged(Self);
   InvalidateBadge;
 end;
 

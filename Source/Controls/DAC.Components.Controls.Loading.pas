@@ -89,6 +89,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   System.SysUtils,
   System.Math,
   DAC.Components.DesignSystem.ColorTokens,
@@ -161,9 +162,25 @@ begin
   InvalidateLoading;
 end;
 
+procedure DescribeLoading(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACLoading;
+begin
+  C := TDACLoading(Control);
+  M.Root.IsContent := False;
+  M.Root.IsControl := False;
+  if (C.Hint <> '') and C.FActive then
+  begin
+    M.Root.IsContent := True;
+    M.Root.IsControl := True;
+    M.Root.Name := C.Hint;
+    M.Root.Kind := acProgress;
+  end;
+end;
+
 procedure TDACLoading.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeLoading);
   UpdatePaintBoxBounds;
   UpdateTimer;
   InvalidateLoading;
@@ -367,6 +384,7 @@ end;
 
 procedure TDACLoading.SetActive(const AValue: Boolean);
 begin
+  DacUIAChanged(Self);
   if FActive = AValue then
     Exit;
   FActive := AValue;

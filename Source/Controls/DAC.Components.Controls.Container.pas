@@ -170,6 +170,7 @@ type
 implementation
 
 uses
+  DAC.Components.Accessibility.Model, DAC.Components.UIA.Host,
   DAC.Components.Skia.BoxComposer,
   System.Math,
   System.SysUtils,
@@ -400,9 +401,30 @@ begin
   if Rect.Bottom < Rect.Top then
     Rect.Bottom := Rect.Top;
 end;
+procedure DescribeContainer(Control: TObject; M: TDACAccessibilityModel);
+var C: TDACContainer; I: Integer; LabelControl: TDACSystemText;
+begin
+  C := TDACContainer(Control);
+  for I := 0 to C.ControlCount - 1 do
+    if C.Controls[I] is TDACSystemText then
+    begin
+      LabelControl := TDACSystemText(C.Controls[I]);
+      if LabelControl.Visible and (LabelControl.Name <> '') and (LabelControl.Text <> '') then
+        M.Add(LabelControl.Name,LabelControl.Text,acText,LabelControl.BoundsRect);
+    end;
+  if C.FShowHeader and (C.FTitle <> '') then
+  begin
+    M.Root.Kind := acGroup;
+    M.Root.Name := C.FTitle;
+    M.Root.Help := C.FSubtitle;
+  end
+  else M.Root.IsContent := False;
+end;
+
 procedure TDACContainer.CreateWnd;
 begin
   inherited;
+  DacUIAAttach(Self,DescribeContainer);
   { A recreated designer/runtime handle can leave native descendants with the
     previous inherited surface. Reapply the completed tree without requesting
     another handle or changing the z-order. }
@@ -438,6 +460,7 @@ end;
 
 procedure TDACContainer.InvalidateChrome;
 begin
+  DacUIAChanged(Self);
   UpdateHeaderLabels;
   Realign;
   Redraw;
@@ -580,6 +603,7 @@ end;
 
 procedure TDACContainer.Redraw;
 begin
+  DacUIAChanged(Self);
   if (FPaintBox = nil) or (csLoading in ComponentState) or
     (csDestroying in ComponentState) then
     Exit;

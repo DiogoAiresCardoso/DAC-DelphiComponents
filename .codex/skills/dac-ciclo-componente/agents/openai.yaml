@@ -1,0 +1,6 @@
+interface:
+  display_name: "Ciclo de vida dos componentes DAC"
+  short_description: "Criar e manter controles VCL sem quebrar DFM e eventos"
+  default_prompt: "Use $dac-ciclo-componente para criar ou corrigir um controle DAC e verificar seu contrato no Demo oficial."
+policy:
+  allow_implicit_invocation: true

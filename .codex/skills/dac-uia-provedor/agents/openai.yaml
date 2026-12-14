@@ -1,0 +1,6 @@
+interface:
+  display_name: "Provedores UI Automation da DAC"
+  short_description: "Mapear ações e estados dos componentes para UI Automation"
+  default_prompt: "Use $dac-uia-provedor para integrar um controle DAC à árvore de UI Automation e preservar os provedores nativos."
+policy:
+  allow_implicit_invocation: true

@@ -1,3 +1,5 @@
+> **Referência histórica do modelo MaxUI.** Para a DAC, siga a [skill VCL vigente](SKILL.md) e o [AGENTS.md](../../../AGENTS.md). O modelo, seus scripts e os exemplos abaixo não definem as famílias, a política de StyleHook ou a bancada do projeto. Use exclusivamente o [Demo oficial](../../../demo/Demo.dproj).
+
 # Delphi VCL StyleHook Design System — Codex Skill v2
 
 Skill para implementar uma suíte VCL com 15 famílias de componentes, `TStyleHook` localizado, desenho sempre via Skia4Delphi e design system alinhado ao NovoMaxxRural/Ancoragem.

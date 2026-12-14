@@ -7,6 +7,8 @@ description: "Comparar o código da DAC às premissas Skia e verificar migraçõ
 
 Leia as [premissas](../../../.agents/PREMISSAS_MOTOR_RENDERIZACAO_SKIA.md) e use os limites de [`$dac-motor-skia`](../dac-motor-skia/SKILL.md). Para uma tarefa sem impacto em renderização ou compatibilidade, verifique apenas o escopo e o resultado pedido. Não execute suítes VCL por rotina em mudanças de texto.
 
+Nas mudanças de componentes, aplique o conjunto obrigatório do [AGENTS.md](../../../AGENTS.md). Confronte a [transição visual](../../../docs/desenvolvimento/03-cintilacao.md) e o [contrato de automação](../../../docs/desenvolvimento/05-uia-validacao.md) com o cenário afetado. Mantenha o estilo do sistema no Demo e avalie os modos claro e escuro da DAC.
+
 ## Reconstruir o caminho atual
 
 1. Identifique revisão e mudanças locais. Use `Source/`, `Package/`, o Demo oficial e o binding escolhido. Exclua o starter e saídas de compilação dos totais da biblioteca.
@@ -19,7 +21,7 @@ Leia as [premissas](../../../.agents/PREMISSAS_MOTOR_RENDERIZACAO_SKIA.md) e use
 Antes de alterar código, caracterize o legado e escreva o teste da nova regra. Faça a menor mudança, refatore e repita a mesma verificação. Escolha casos dos §§7.4, 8.6, 17 e 18 conforme o risco.
 
 - Teste invariantes independentes de geometria e pixels reais em destino conhecido. Inclua caixa vazia e pequena, raio extremo, larguras zero, fracionárias e assimétricas, interior vazio, alpha parcial e destino preservado. Verifique clip e matriz após exceção e a sequência gradiente → sólido → borda → texto quando suportada.
-- Compare estados combinados, temas e fontes. Exercite escalas 96, 120, 144 e 192 PPI quando suportadas, transição de monitor, resize, estilos ativos e inativos e correspondência entre desenho e hit test.
+- Compare estados combinados, temas e fontes. Exercite escalas 96, 120, 144 e 192 PPI quando suportadas, transição de monitor, resize, estilo do sistema e correspondência entre desenho e hit test.
 - Teste criação sem pai, DFM antigo, ida e volta dos valores persistidos, eventos, destruição e saldo de recursos. Para entrada, confira teclado, mouse, foco, edição e semântica exposta. Separe mensagens simuladas de interação física e de inspeção por automação.
 - Registre ambiente, build, backend, fonte, dimensões, amostra e tolerâncias. Compare tempos de preparação, rasterização e apresentação, invalidações, memória e casos frios/aquecidos. Para flicker, correlacione captura temporal e sequência de pinturas. Preserve referências visuais para revisão.
 

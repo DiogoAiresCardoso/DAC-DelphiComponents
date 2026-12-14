@@ -1,0 +1,6 @@
+interface:
+  display_name: "Validação de UI Automation da DAC"
+  short_description: "Verificar comandos e eventos UIA no Demo oficial da DAC"
+  default_prompt: "Use $dac-uia-validacao para conferir os casos de UI Automation no Demo oficial e localizar falhas pelo log."
+policy:
+  allow_implicit_invocation: true

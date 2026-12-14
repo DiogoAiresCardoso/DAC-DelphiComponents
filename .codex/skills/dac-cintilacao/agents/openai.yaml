@@ -1,0 +1,6 @@
+interface:
+  display_name: "Cintilação na DAC"
+  short_description: "Prevenir e diagnosticar flicker e sobreposição na DAC"
+  default_prompt: "Use $dac-cintilacao para rastrear uma transição visual e conferir a repintura no Demo oficial."
+policy:
+  allow_implicit_invocation: true

@@ -9,6 +9,8 @@ Teste exclusivamente no [Demo oficial](../../../demo/Demo.dproj). Integre as ver
 
 Use as [premissas do projeto](../../../.agents/PREMISSAS_MOTOR_RENDERIZACAO_SKIA.md), em especial §§2 e 20. Aplique só os contratos afetados. Se a tarefa não toca desenho, interação ou compatibilidade, conserve esses limites sem ampliar o escopo.
 
+Na criação e manutenção de componentes, aplique também as skills obrigatórias do [AGENTS.md](../../../AGENTS.md). Consulte [renderização e texto](../../../docs/desenvolvimento/02-renderizacao.md) para escolher a superfície, os tokens e a fronteira de DPI. O Windows mede e apresenta o texto da interface.
+
 ## Antes de propor código
 
 - Identifique o componente, os descendentes e quem hospeda cada região. Consulte §§14–16 e confirme `.dproj`, `.dpk`, `uses`, registros e a versão local de `System.Skia` e `Vcl.Skia`. O nome de uma unit ou o registro de um hook não demonstra seu uso.

@@ -67,11 +67,21 @@ O [Design System](../../Source/DesignSystem/DAC.Components.DesignSystem.WindowTh
 
 Os botões encaminham os comandos de sistema à VCL. Soltar fora do alvo, perder a captura ou cancelar interrompe o clique. O fechamento passa por `OnCloseQuery`. O Windows continua recebendo os pedidos de acessibilidade, o menu do sistema, o arraste e o redimensionamento.
 
+No modo `dwmSkia`, a [moldura](../../Source/Windowing/DAC.Components.WindowFrame.pas) trata o movimento, a permanência e a saída do ponteiro nos botões. Isso evita uma segunda pintura de botões clássicos pelo Windows. A área de arraste continua com o processamento nativo. O retorno `HTMAXBUTTON` de `WM_NCHITTEST` identifica Maximizar e Restaurar para o [menu de encaixe do Windows 11](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-snap-layout-menu).
+
 ## Verificação
 
 Execute `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\build-oficial.ps1 -Capturar` com a área da galeria visível. O script compila os pacotes e o Demo oficial em Debug e Release Win32. Os registros e as imagens ficam em `Build\Provenance\Demo\Win32\<configuração>`.
 
 A [validação integrada](../../demo/Demo.ValidacaoJanela.pas) cobre o filtro, a instalação e a retirada repetidas, a falha parcial do DWM, as duas paletas, o tamanho do cliente, a posição do cabeçalho, o popup, o modal, a recriação, os comandos dos botões por mensagens e o veto ao fechamento. Consulta nomes, ações e estados pelo MSAA e aciona Fechar por essa API. As geometrias de 96, 120, 144 e 192 DPI são verificadas em memória.
+
+O teste de roteamento em `-validar-skia` verifica a entrega de mensagens à VCL na área de arraste e a exclusividade da DAC nos botões. Para verificar também os pixels após o tempo de hover do sistema, execute o seguinte comando em uma sessão com a galeria visível. O Demo move o ponteiro temporariamente e restaura sua posição ao final de cada sequência se não houver intervenção.
+
+```powershell
+.\Build\Exe\Win32\Release\Demo.exe -validar-skia -capturar -hover-janela
+```
+
+A opção `-hover-janela` percorre os botões nos temas claro e escuro, no diálogo de confirmação e na janela maximizada. O Demo compara o fundo dos botões com a paleta e verifica a saída do ponteiro. Com `-capturar`, grava os recortes `hover-*.png` e as imagens `encaixe-*.png` para inspeção visual do menu de encaixe, sem escolher uma zona. Os arquivos ficam ao lado de `Demo.exe` ou, com `-evidencias-locais`, no diretório de trabalho.
 
 ## Verificação da altura no Demo
 

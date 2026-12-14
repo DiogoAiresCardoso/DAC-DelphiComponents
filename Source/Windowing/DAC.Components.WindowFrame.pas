@@ -470,12 +470,17 @@ begin
           Winapi.Windows.TrackMouseEvent(Track);
         end;
         UpdateHot(A);
-        Exit(False);
+        // Keep the native hit codes (including HTMAXBUTTON for Snap), but
+        // never let DefWindowProc draw another caption button over this one.
+        Result := A <> tbaNone;
       end;
+    WM_NCMOUSEHOVER:
+      Result := (W = HTMINBUTTON) or (W = HTMAXBUTTON) or (W = HTCLOSE) or
+        (W = HTHELP) or ((W = HTBORDER) and (FHot = tbaTheme));
     WM_NCMOUSELEAVE:
       begin
+        if FHot = tbaNone then Exit(False);
         UpdateHot(tbaNone);
-        Exit(False);
       end;
     WM_NCLBUTTONDOWN, WM_NCLBUTTONDBLCLK:
       begin

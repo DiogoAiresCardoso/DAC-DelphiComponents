@@ -15,6 +15,7 @@ uses
   Vcl.Forms, Vcl.Controls, Vcl.ExtCtrls, Vcl.Graphics, Vcl.Imaging.pngimage,
   Demo.Confirmacao, DAC.Components.DesignSystem.Theme,
   DAC.Components.DesignSystem.WindowTheme, DAC.Components.WindowDwm,
+  DAC.Components.DesignSystem.ColorTokens,
   DAC.Components.TitleBarLayout, DAC.Components.WindowManager;
 
 type
@@ -22,6 +23,10 @@ type
     Directory, Suffix, Error: string;
     Log: TStrings;
     TriedClose: Boolean;
+    PreviousProc: TWndMethod;
+    Forwarded: Integer;
+    procedure ObserveMouse(var Message: TMessage);
+    procedure CheckHoverRouting(Form: TForm; const Info: TDACWindowInfo);
     procedure OnDialog(Sender: TObject);
     procedure Veto(Sender: TObject; var CanClose: Boolean);
   end;
@@ -256,14 +261,13 @@ begin
   Check(Form.BoundsRect = Original, 'restauracao da largura da galeria');
 end;
 
-procedure WaitForWindowAnimation;
+procedure WaitWithMessages(Milliseconds: Cardinal);
 var
   Finish, Now: UInt64;
   NoHandles: THandle;
 begin
-  if not FindCmdLineSwitch('capturar') then Exit;
   NoHandles := 0;
-  Finish := GetTickCount64 + 400;
+  Finish := GetTickCount64 + Milliseconds;
   repeat
     Application.ProcessMessages;
     Now := GetTickCount64;
@@ -285,6 +289,141 @@ begin
   finally
     SendMessage(W, WM_NCMOUSELEAVE, 0, 0);
   end;
+end;
+
+procedure TWindowCheck.ObserveMouse(var Message: TMessage);
+begin
+  case Message.Msg of
+    WM_NCMOUSEMOVE, WM_NCMOUSEHOVER, WM_NCMOUSELEAVE: Inc(Forwarded);
+  end;
+  PreviousProc(Message);
+end;
+
+procedure TWindowCheck.CheckHoverRouting(Form: TForm; const Info: TDACWindowInfo);
+var
+  W: HWND;
+  Button: TDACBarAction;
+  P: LPARAM;
+  Code: LRESULT;
+begin
+  W := Form.Handle;
+  PreviousProc := Form.WindowProc;
+  Form.WindowProc := ObserveMouse;
+  try
+    Forwarded := 0;
+    // The caption outside the buttons must still use the native procedure.
+    SendMessage(W, WM_NCMOUSEMOVE, HTCAPTION, PackPoint(Info.CaptionRect.CenterPoint));
+    Check(Forwarded = 1, 'movimento na area de arraste');
+    Forwarded := 0;
+    for Button in [tbaMinimize,tbaMaximize,tbaClose] do
+    begin
+      if Info.Buttons[Button].IsEmpty then Continue;
+      P := PackPoint(Info.Buttons[Button].CenterPoint);
+      Code := Hit(W,Info.Buttons[Button]);
+      SendMessage(W, WM_NCMOUSEMOVE, Code, P);
+      SendMessage(W, WM_NCMOUSEMOVE, Code, P);
+      SendMessage(W, WM_NCMOUSEHOVER, Code, P);
+    end;
+    SendMessage(W, WM_NCMOUSELEAVE, 0, 0);
+    Check(Forwarded = 0, Format('hover dos botoes repassado a VCL %d vezes',[Forwarded]));
+    Log.Add('PASS hover dos botoes exclusivo da DAC em ' + Form.ClassName);
+  finally
+    Form.WindowProc := PreviousProc;
+    PreviousProc := nil;
+  end;
+end;
+
+// Optional desktop check. A single synthetic move misses native hover timers.
+procedure CheckPointerHover(W: HWND; const Info: TDACWindowInfo;
+  const Directory, Suffix: string; Log: TStrings);
+const
+  Names: array[tbaMinimize..tbaClose] of string =
+    ('minimizar', 'maximizar', 'ajuda', 'fechar');
+var
+  A: TDACBarAction;
+  Palette: TDACWindowPalette;
+  Saved, Target, Actual: TPoint;
+  Strip: TRect;
+  Delay: Cardinal;
+  Failures: Integer;
+  Name: string;
+
+  procedure MoveTo(const P: TPoint; WaitMs: Cardinal);
+  begin
+    Check(WindowFromPoint(P) = W, 'alvo encoberto ' + Name);
+    Target := P;
+    Check(SetCursorPos(P.X, P.Y), 'posicionar cursor ' + Name);
+    WaitWithMessages(WaitMs);
+    Check(GetCursorPos(Actual) and (Actual = Target), 'cursor deslocado ' + Name);
+    DwmFlush;
+  end;
+
+  procedure CheckFace(Button, Hot: TDACBarAction);
+  var
+    DC: HDC;
+    Expected: COLORREF;
+    Center: TPoint;
+    Offset: Integer;
+  begin
+    Expected := TDACComponentColors.ToVclColor(Palette.Background);
+    if Button = Hot then
+      if Hot = tbaClose then Expected := TDACComponentColors.ToVclColor(Palette.Danger)
+      else Expected := TDACComponentColors.ToVclColor(Palette.Hover);
+    Center := Info.Buttons[Button].CenterPoint;
+    // The flat face on either side of the glyph includes the area where
+    // the native mini-buttons used to overwrite the DAC background.
+    Offset := Info.Buttons[Button].Width div 4;
+    DC := GetDC(0);
+    try
+      if (GetPixel(DC,Center.X-Offset,Center.Y) <> Expected) or
+         (GetPixel(DC,Center.X+Offset,Center.Y) <> Expected) then
+      begin
+        Inc(Failures);
+        Log.Add('hover divergente ' + Name + ' em ' + Names[Button]);
+      end;
+    finally
+      ReleaseDC(0, DC);
+    end;
+  end;
+
+  procedure CheckStrip(Hot: TDACBarAction);
+  begin
+    if not Info.Buttons[tbaMinimize].IsEmpty then CheckFace(tbaMinimize,Hot);
+    if not Info.Buttons[tbaMaximize].IsEmpty then CheckFace(tbaMaximize,Hot);
+    CheckFace(tbaClose,Hot);
+  end;
+
+begin
+  if not FindCmdLineSwitch('hover-janela') then Exit;
+  Check(GetCursorPos(Saved), 'posicao inicial do cursor');
+  Target := Saved;
+  Palette := TDACWindowPalette.Resolve(TDACThemeManager.ApplicationMode, GetActiveWindow = W);
+  Strip := Info.Buttons[tbaClose];
+  if not Info.Buttons[tbaMinimize].IsEmpty then Strip.Left := Info.Buttons[tbaMinimize].Left;
+  Dec(Strip.Left, 8);
+  Delay := 400;
+  SystemParametersInfo(SPI_GETMOUSEHOVERTIME,0,@Delay,0);
+  Failures := 0;
+  try
+    for A in [tbaMinimize,tbaMaximize,tbaClose] do
+    begin
+      if Info.Buttons[A].IsEmpty then Continue;
+      Name := 'hover-' + Names[A] + '-' + Suffix;
+      MoveTo(Info.Buttons[A].CenterPoint, Max(900, Integer(Delay) + 300));
+      Capture(W,Directory,Name,True,@Strip);
+      CheckStrip(A);
+      // Keep the area below Maximize for visual inspection of Snap Layouts.
+      if (A = tbaMaximize) and not IsZoomed(W) then
+        Capture(W,Directory,'encaixe-' + Suffix,False);
+    end;
+    Name := 'saida-' + Suffix;
+    MoveTo(Info.CaptionRect.CenterPoint, 100);
+    CheckStrip(tbaNone);
+  finally
+    if GetCursorPos(Actual) and (Actual = Target) then SetCursorPos(Saved.X,Saved.Y);
+  end;
+  Check(Failures = 0, 'pintura exclusiva do hover ' + Suffix);
+  Log.Add('PASS hover sustentado e saida ' + Suffix);
 end;
 
 procedure TWindowCheck.Veto(Sender: TObject; var CanClose: Boolean);
@@ -311,6 +450,8 @@ begin
       Check(not Info.LogoRect.IsEmpty and Info.Buttons[tbaTheme].IsEmpty, 'logo do modal');
       Check(Info.Buttons[tbaMaximize].IsEmpty, 'modal tem maximizar');
       Check(Hit(D.Handle, Info.Buttons[tbaClose]) = HTCLOSE, 'fechar do modal');
+      CheckHoverRouting(D, Info);
+      CheckPointerHover(D.Handle, Info, Directory, 'dialogo-' + Suffix, Log);
       Capture(D.Handle, Directory, 'dialogo-' + Suffix, False);
       SendMessage(D.Handle, WM_NCMOUSEMOVE, HTCLOSE, PackPoint(Info.Buttons[tbaClose].CenterPoint));
       Capture(D.Handle, Directory, 'dialogo-fechar-' + Suffix, False);
@@ -435,6 +576,8 @@ begin
         (LTitle.rgrect[5] = LInfo.Buttons[tbaClose]), 'retangulos dos comandos');
       CaptureButtons(AForm.Handle, ADirectory, 'botoes-' + LProbe.Suffix,
         LInfo, tbaClose, HTCLOSE);
+      LProbe.CheckHoverRouting(AForm, LInfo);
+      CheckPointerHover(AForm.Handle,LInfo,ADirectory,LProbe.Suffix,ALog);
       CaptureCompactTitle(AForm, ADirectory, LProbe.Suffix);
       LDialog := TConfirmacaoPedido.Create(AForm);
       try
@@ -497,12 +640,15 @@ begin
           end;
           ClickCaption(LForm.Handle, LInfo.Buttons[tbaMaximize], HTMAXBUTTON);
           Check(IsZoomed(LForm.Handle), 'maximizar');
-          WaitForWindowAnimation;
+          if FindCmdLineSwitch('capturar') or FindCmdLineSwitch('hover-janela') then
+            WaitWithMessages(400);
           ALog.Add(Format('frame maximized visible=%d', [TitleHeight(LForm.Handle)]));
           Check(TDACWindowManager.TryGetInfo(LForm, LInfo), 'maximizada');
           Check(LInfo.Buttons[tbaMaximize].Height = TitleHeight(LForm.Handle),
             'altura visivel maximizada');
           CaptureButtons(LForm.Handle, ADirectory, 'restaurar', LInfo, tbaMaximize, HTMAXBUTTON);
+          LProbe.CheckHoverRouting(LForm, LInfo);
+          CheckPointerHover(LForm.Handle,LInfo,ADirectory,'maximizada',ALog);
           TDACWindowManager.SetMode(dwmNative);
           LNativeHeight := TitleHeight(LForm.Handle);
           TDACWindowManager.SetMode(dwmSkia);

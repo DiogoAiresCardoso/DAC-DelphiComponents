@@ -8,6 +8,10 @@ Consulte o [guia de instalação no RAD Studio](docs/components/instalacao.md) p
 
 O [Demo oficial](demo/README.md) reúne os 32 componentes da paleta em 11 páginas. Os exemplos usam os próprios controles DAC, com dados locais, temas claro e escuro e verificação integrada. Para recompilar e conferir a galeria, execute `./tools/build-oficial.ps1 -Validar` no PowerShell.
 
+O [histórico da barra de título, do designer e do UI Automation](docs/arquitetura/entrega-barra-designer-uiautomation.md) reúne os commits por assunto, o impacto nas aplicações e os resultados do Demo oficial.
+
+O [guia de UI Automation](docs/arquitetura/implementacao-uiautomation-dac.md) explica como ativar e reverter a integração, localizar os elementos e interpretar a cobertura. Para conferir a regressão e os casos de acessibilidade no próprio Demo, execute `./tools/build-oficial.ps1 -Validar -ValidarUIA`.
+
 Consulte o [relatório de migração do motor Skia](docs/arquitetura/migracao-skia.md) para conferir as mudanças, a validação e as pendências de cada família.
 
 ## Catálogo de componentes

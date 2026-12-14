@@ -46,7 +46,7 @@ A partir da raiz do repositório, em PowerShell com Delphi Tokyo e Skia4Delphi i
 
 Por padrão são geradas as configurações Debug e Release Win32. Use `-Config Release` para escolher uma delas e `-Capturar` para salvar também as capturas das 11 páginas nos dois temas. Durante a captura mantenha a janela visível e desobstruída. O script usa `SKIADIR` ou a pasta vizinha `Skia4Delphi`. Os parâmetros `-SkiaRoot`, `-BdsRoot` e `-SkiaLibrary` permitem indicar a instalação. Neste ambiente o Library Path do Tokyo usa os DCPs Skia da pasta `Win32\Debug` em ambas as configurações.
 
-O projeto copia `sk4d.dll` para a pasta do executável. O script guarda bibliotecas em `Build/Bpl` e `Build/Dcp`, units compiladas por projeto em `Build/Dcu` e logs de compilação em `Build/Provenance`. Para instalar na IDE, escolha o pacote combinado ou a dupla Runtime e Design, conforme o [guia de instalação](../docs/components/instalacao.md).
+O projeto copia `sk4d.dll` para a pasta do executável. O script guarda bibliotecas em `Build/Bpl` e `Build/Dcp` e logs em `Build/Provenance`. Os três pacotes gravam os DCUs diretamente em `Build/Dcu/Win32/<configuração>`. O Demo mantém seus DCUs na subpasta `Demo` para preservar os arquivos dos pacotes. Para instalar na IDE, escolha o pacote combinado ou a dupla Runtime e Design, conforme o [guia de instalação](../docs/components/instalacao.md).
 
 Para repetir apenas a verificação de um build existente, use o próprio Demo. O script guarda as evidências em `Build/Provenance/Demo/Win32/<configuração>`. A execução direta abaixo grava os arquivos junto ao executável. O processo encerra com código 0 quando a última linha de `ValidacaoSkia.log` é `PASS Demo`.
 

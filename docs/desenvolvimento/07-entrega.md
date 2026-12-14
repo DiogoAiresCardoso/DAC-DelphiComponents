@@ -65,7 +65,8 @@ O script compila o pacote combinado, Runtime, Design e Demo em Win32 Debug e Rel
 | Caminho sob `Build` | Finalidade |
 |---|---|
 | `Bpl/Win32/<configuração>` | Bibliotecas oficiais geradas. |
-| `Dcp/Win32/<configuração>` e `Dcu/Win32/<configuração>` | Artefatos de compilação. Evite misturar revisões e configurações. |
+| `Dcp/Win32/<configuração>` e `Dcu/Win32/<configuração>` | Os pacotes combinado, Runtime e Design compartilham a saída por plataforma e configuração. Compile em sequência. O Runtime recompila as units comuns após o combinado. |
+| `Dcu/Win32/<configuração>/Demo` | DCUs do Demo, separados para evitar que a compilação do executável sobrescreva as units dos pacotes. |
 | `Exe/Win32/<configuração>/Demo.exe` | Executável oficial para a configuração. |
 | `Provenance` | Registros de build. As verificações do Demo ficam em `Demo/Win32/<configuração>` dentro dessa pasta. |
 

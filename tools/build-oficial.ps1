@@ -38,19 +38,18 @@ function Invoke-DacBuild([string]$Project, [string]$Mode) {
 function Invoke-DacPackages([string]$Mode) {
     $bpl = Join-Path $root "Build\Bpl\Win32\$Mode"
     $dcp = Join-Path $root "Build\Dcp\Win32\$Mode"
-    $runtime = Join-Path $root "Build\Dcu\Win32\$Mode\DACSkiaComponentsRuntime"
+    $dcu = Join-Path $root "Build\Dcu\Win32\$Mode"
     $options = if ($Mode -eq 'Debug') { @('-DDEBUG','-$D+','-$L+','-$O-','-$W+') }
         else { @('-DRELEASE','-$D-','-$L-','-$O+') }
     $namespace = '-NSSystem;Xml;Data;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;Winapi;System.Win;Data.Win;Datasnap'
     $packages = '-LUrtl;vcl;vclimg;dbrtl;vcldb;Skia.Package.VCL;Skia.Package.RTL'
-    $search = "$dcp;$runtime;$skia;$SkiaRoot\Source;$SkiaRoot\Source\VCL;$lib;$env:BDSCOMMONDIR\Dcp"
+    New-Item -ItemType Directory -Path $dcu -Force | Out-Null
+    $search = "$dcp;$dcu;$skia;$SkiaRoot\Source;$SkiaRoot\Source\VCL;$lib;$env:BDSCOMMONDIR\Dcp"
     Push-Location -LiteralPath (Join-Path $root 'Package')
     try {
         foreach ($name in 'DACSkiaComponentsRuntime','DACSkiaComponentsDesign') {
-            $dcu = Join-Path $root "Build\Dcu\Win32\$Mode\$name"
             $log = Join-Path $logs "$name-$Mode.log"
-            New-Item -ItemType Directory -Path $dcu -Force | Out-Null
-            # O design usa o DCP e as DCUs do runtime gerados nesta passagem.
+            # Use -B apenas no Runtime. Em Design esse parametro recompila o Runtime implicitamente.
             $flags = if ($name -eq 'DACSkiaComponentsRuntime') {
                 @('-B', "-U$search;..\Source\Core;..\Source\Windowing;..\Source\Controls;..\Source\DesignSystem;..\Source\Skia;..\Source\Hooks")
             } else {

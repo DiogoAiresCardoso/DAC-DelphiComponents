@@ -618,7 +618,7 @@
         <DCC_CBuilderOutput>None</DCC_CBuilderOutput>
         <DCC_DcpOutput>..\Build\Dcp\$(Platform)\$(Config)</DCC_DcpOutput>
         <DCC_BplOutput>..\Build\Bpl\$(Platform)\$(Config)</DCC_BplOutput>
-        <DCC_DcuOutput>..\Build\Dcu\$(Platform)\$(Config)\DACSkiaComponents</DCC_DcuOutput>
+        <DCC_DcuOutput>..\Build\Dcu\$(Platform)\$(Config)</DCC_DcuOutput>
         <DCC_ExeOutput>..\Build\Bpl\$(Platform)\$(Config)</DCC_ExeOutput>
         <DCC_UnitSearchPath>..\Source\Core;..\Source\Windowing;..\Source\DesignSystem;..\Source\Skia;..\Source\Controls;..\Source\Hooks;..\Source\DesignTime;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
         <DCC_Namespace>System;Xml;Data;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;$(DCC_Namespace)</DCC_Namespace>

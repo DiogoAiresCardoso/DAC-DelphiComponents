@@ -442,14 +442,15 @@ begin
   FMemo.OnMouseEnter := DoMouseEnter;
   FMemo.OnMouseLeave := DoMouseLeave;
 
-  { Non-windowed presenter used only by the form designer. The real TMemo is
-    detached there, matching TDACEdit and avoiding stale HWND painting. }
-  FDesignValueLabel := TDACFieldTextSupport.CreateValueLabel(Self);
-  FDesignValueLabel.WordWrap := True;
-
   FFieldText := TDACFieldTextSupport.Create(Self, Self);
   FNativeLabel := FFieldText.CaptionLabel;
   FFieldText.SetFocusControl(FMemo);
+
+  { Create the designer preview last so it stays above the Skia surface.
+    BringToFront during DFM loading requires a parent form, which may still
+    be detached while a page control is reading its children. }
+  FDesignValueLabel := TDACFieldTextSupport.CreateValueLabel(Self);
+  FDesignValueLabel.WordWrap := True;
 
   UpdateMemoStyle;
   Resize;
@@ -1080,8 +1081,6 @@ begin
     Max(0, Width - (LPadding * 2)),
     Max(0, ChromeTop + ChromeHeight - LTop - LPadding));
   FDesignValueLabel.Visible := FText <> '';
-  if FDesignValueLabel.Visible then
-    FDesignValueLabel.BringToFront;
 end;
 
 procedure TDACMemo.UpdatePaintBoxBounds;

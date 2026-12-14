@@ -17,11 +17,14 @@ uses
   System.Skia,
   System.SysUtils,
   System.Types,
+  System.TypInfo,
+  Vcl.ComCtrls,
   Vcl.Controls,
   Vcl.ExtCtrls,
   Vcl.Forms,
   Vcl.Graphics,
   Vcl.Imaging.pngimage,
+  Vcl.Skia,
   Vcl.StdCtrls,
   Vcl.Themes,
   Winapi.Messages,
@@ -48,6 +51,7 @@ uses
   DAC.Components.Controls.ReportViewer,
   DAC.Components.Controls.Selectors,
   DAC.Components.Controls.SystemText,
+  DAC.Components.Controls.Tabs,
   DAC.Components.DesignSystem.ColorTokens,
   DAC.Components.DesignSystem.ComponentStyle,
   DAC.Components.DesignSystem.ControlTokens,
@@ -61,6 +65,8 @@ uses
   Demo.Confirmacao;
 
 type
+  TDesignerAccess = class(TForm);
+
   TFieldCheck = class(TDACCustomFieldChrome)
   protected
     procedure DrawChrome(const ACanvas: ISkCanvas; const ADest: TRectF); override;
@@ -420,6 +426,195 @@ begin
   end;
 end;
 
+procedure CheckTabClick(ATabs: TDACTabs; APage: TTabSheet; AViaOwner: Boolean = False);
+var
+  I: Integer;
+  LHeader: TDACTabHeaderControl;
+  LTarget: TWinControl;
+  LChild: TControl;
+  LDesign: Boolean;
+  LCenter: TPointF;
+  LPos: LPARAM;
+  LPrevious: TTabSheet;
+begin
+  LHeader := nil;
+  for I := 0 to ATabs.ControlCount - 1 do
+    if ATabs.Controls[I] is TDACTabHeaderControl then
+      LHeader := TDACTabHeaderControl(ATabs.Controls[I]);
+  Require(Assigned(LHeader) and LHeader.Showing, 'Cabecalho de ' + ATabs.Name);
+  LDesign := csDesigning in ATabs.ComponentState;
+  LPrevious := ATabs.ActivePage;
+  Require(Assigned(LPrevious) and (LPrevious <> APage), 'Aba inicial de ' + ATabs.Name);
+  LCenter := LHeader.TabRectForPage(APage.PageIndex).CenterPoint;
+  LTarget := LHeader;
+  if AViaOwner then
+  begin
+    LTarget := ATabs;
+    LCenter.Offset(LHeader.Left, LHeader.Top);
+  end;
+  LPos := MakeLParam(Round(LCenter.X), Round(LCenter.Y));
+  if LDesign then
+  begin
+    if not AViaOwner then
+    begin
+      LChild := LHeader.ControlAtPos(Point(Round(LCenter.X), Round(LCenter.Y)), False);
+      Require(Assigned(LChild) and (LChild.Perform(CM_DESIGNHITTEST, 0, LPos) <> 0),
+        'Designer: camada sob o cursor em ' + APage.Name);
+    end;
+    Require(LTarget.Perform(CM_DESIGNHITTEST, 0, LPos) <> 0,
+      'Designer: alvo da aba ' + APage.Name);
+    Require(ATabs.ActivePage = LPrevious, 'Designer: consulta nao muda a pagina');
+  end;
+  LTarget.Perform(WM_LBUTTONDOWN, MK_LBUTTON, LPos);
+  LTarget.Perform(WM_LBUTTONUP, 0, LPos);
+  Require((ATabs.ActivePage = APage) and (ATabs.ActiveIndex = APage.PageIndex) and
+    APage.Showing and not LPrevious.Showing, 'Clique na aba ' + APage.Name);
+  if not LDesign then Exit;
+  Require(LTarget.Perform(CM_DESIGNHITTEST, 0, LPos) = 0,
+    'Designer: aba ativa permite selecionar o componente');
+  Require(LTarget.Perform(CM_DESIGNHITTEST, 0, 0) = 0,
+    'Designer: margem livre para selecao');
+end;
+
+procedure CheckDesignerTabs(ARoot: TForm1; ALog: TStrings);
+begin
+  ARoot.Show;
+  try
+    CheckTabClick(ARoot.GalleryTabs, ARoot.tsLayout);
+    CheckTabClick(ARoot.ExampleTabs, ARoot.tabAccess);
+    CheckTabClick(ARoot.ExampleTabs, ARoot.tabActivity, True);
+    CheckTabClick(ARoot.ExampleTabs, ARoot.tabProfile);
+    CheckTabClick(ARoot.GalleryTabs, ARoot.tsOverview, True);
+    ALog.Add('PASS Designer TDACTabs vertical, horizontal, retorno e selecao');
+  finally
+    ARoot.Hide;
+  end;
+end;
+
+procedure CheckDetachedTabs(ALog: TStrings);
+var
+  LDesign, LPanelHost: Boolean;
+  LForm: TForm;
+  LPanel: TPanel;
+  LTabs: TDACTabs;
+  LFirst, LHidden, LLast: TTabSheet;
+  LStream: TMemoryStream;
+
+  function AddPage(const ACaption: string; AVisible: Boolean): TTabSheet;
+  begin
+    Result := TTabSheet.Create(LForm);
+    Result.Caption := ACaption;
+    Result.TabVisible := AVisible;
+    Result.PageControl := LTabs;
+  end;
+
+begin
+  for LDesign := False to True do
+    for LPanelHost := False to True do
+    begin
+      LForm := TForm.CreateNew(nil);
+      try
+        if LDesign then TDesignerAccess(LForm).SetDesigning(True);
+        LPanel := TPanel.Create(LForm);
+        LTabs := TDACTabs.Create(LForm);
+        if LPanelHost then LTabs.Parent := LPanel;
+        Require((LTabs.TabIndex = -1) and (GetOrdProp(LTabs, 'TabIndex') = -1),
+          'TabIndex inicial sem janela');
+        LTabs.TabIndex := -1;
+        LTabs.ActivePage := nil;
+        Require(not LTabs.HandleAllocated, 'Selecao vazia criou janela');
+        Require(not IsStoredProp(LTabs, 'TabIndex'), 'TabIndex deve manter stored False');
+        LTabs.ActiveIndex := 2;
+        LFirst := AddPage('Primeira', True);
+        LHidden := AddPage('Oculta', False);
+        LLast := AddPage('Ultima', True);
+        Require(LTabs.ActivePage = LLast, 'ActiveIndex antes de criar paginas');
+        LTabs.TabIndex := 0;
+        LTabs.TabIndex := 1;
+        Require((LTabs.ActivePage = LLast) and (LTabs.ActiveIndex = 2) and
+          (LTabs.TabIndex = 1), 'TabIndex deve ignorar a pagina oculta');
+        LTabs.ActiveIndex := 1;
+        Require((LTabs.ActivePage = LHidden) and (LTabs.TabIndex = -1),
+          'ActiveIndex deve incluir a pagina oculta');
+        LTabs.ActivePage := nil;
+        Require((LTabs.ActiveIndex = -1) and (LTabs.TabIndex = -1), 'Limpar pagina ativa');
+        LTabs.ActivePage := LLast;
+        LLast.Caption := 'Atualizada';
+        LStream := TMemoryStream.Create;
+        try
+          LStream.WriteComponent(LTabs);
+        finally
+          LStream.Free;
+        end;
+        Require((LTabs.PageCount = 3) and not LTabs.HandleAllocated and
+          not LPanel.HandleAllocated and not LForm.HandleAllocated,
+          'Abas desconectadas mantiveram janela');
+        if LPanelHost then LPanel.Parent := LForm else LTabs.Parent := LForm;
+        LForm.Show;
+        Require((LTabs.ActivePage = LLast) and (LTabs.ActiveIndex = 2) and
+          (LTabs.TabIndex = 1) and LLast.Showing, 'Restaurar selecao ao conectar');
+        LTabs.TabIndex := 0;
+        Require((LTabs.ActivePage = LFirst) and LFirst.Showing and
+          (TPageControl(LTabs).TabIndex = 0), 'Selecao nativa depois de conectar');
+        LTabs.Parent := nil;
+        LFirst.Free;
+        LHidden.TabVisible := True;
+        LTabs.ActivePage := LLast;
+        Require((LTabs.PageCount = 2) and (LTabs.ActiveIndex = 1) and
+          (LTabs.TabIndex = 1) and not LTabs.HandleAllocated,
+          'Remover e mostrar paginas depois de desconectar');
+      finally
+        LForm.Free;
+      end;
+    end;
+  ALog.Add('PASS TDACTabs sem Parent, painel solto, indices e conexao');
+end;
+
+procedure CheckDesignerDFM(AForm: TForm1; ALog: TStrings);
+var
+  LRoot: TForm1;
+  LStream: TResourceStream;
+  LChild: TControl;
+  I, LSurface, LPreview: Integer;
+begin
+  { Read the actual Demo resource with csDesigning set before any children
+    are created. The tabs are still detached while the memo reads its text. }
+  LRoot := TForm1.CreateNew(nil);
+  try
+    TDesignerAccess(LRoot).SetDesigning(True);
+    LStream := TResourceStream.Create(HInstance, TForm1.ClassName, RT_RCDATA);
+    try
+      LStream.ReadComponent(LRoot);
+    finally
+      LStream.Free;
+    end;
+    Require((LRoot.GalleryTabs <> nil) and
+      (LRoot.GalleryTabs.PageCount = AForm.GalleryTabs.PageCount),
+      'Designer: leitura das abas do Demo');
+    Require((LRoot.Notes <> nil) and (csDesigning in LRoot.Notes.ComponentState) and
+      (GetParentForm(LRoot.Notes) = LRoot) and (LRoot.Notes.Text <> ''),
+      'Designer: memo com texto ligado ao formulario');
+    LSurface := -1;
+    LPreview := -1;
+    for I := 0 to LRoot.Notes.ControlCount - 1 do
+    begin
+      LChild := LRoot.Notes.Controls[I];
+      if LChild is TSkPaintBox then
+        LSurface := I;
+      if (LChild is TLabel) and LChild.Visible and
+        (TLabel(LChild).Caption = LRoot.Notes.Text) then
+        LPreview := I;
+    end;
+    Require((LSurface >= 0) and (LPreview > LSurface),
+      'Designer: texto de Observacoes sobre a superficie Skia');
+    ALog.Add(Format('PASS Designer DFM TForm1 components=%d TDACMemo preview',
+      [LRoot.ComponentCount]));
+    CheckDesignerTabs(LRoot, ALog);
+  finally
+    LRoot.Free;
+  end;
+end;
+
 procedure CheckStreaming;
 var
   LStream: TMemoryStream;
@@ -642,9 +837,9 @@ begin
     not AForm.demoToggle.Checked, 'Seletores');
   AForm.GalleryTabs.ActiveIndex := AForm.tsLayout.PageIndex;
   AForm.ExampleProfile.Text := 'Perfil editado';
-  AForm.ExampleTabs.ActiveIndex := 1;
+  CheckTabClick(AForm.ExampleTabs, AForm.tabAccess);
   Require(AForm.ExampleAccess.Showing, 'Segunda aba');
-  AForm.ExampleTabs.ActiveIndex := 0;
+  CheckTabClick(AForm.ExampleTabs, AForm.tabProfile);
   Require(AForm.ExampleProfile.Text = 'Perfil editado', 'Edicao entre abas');
   AForm.GalleryTabs.ActiveIndex := AForm.tsIndicators.PageIndex;
   AForm.progressSlider.Value := -1;
@@ -1083,6 +1278,8 @@ begin
   LLog := TStringList.Create;
   try
     try
+      CheckDetachedTabs(LLog);
+      CheckDesignerDFM(AForm, LLog);
       CheckGallery(AForm, LLog);
       if not FindCmdLineSwitch('janela-sistema') and not FindCmdLineSwitch('janela-nativa') then
         ValidateWindows(AForm, LLog, EvidenceDirectory);

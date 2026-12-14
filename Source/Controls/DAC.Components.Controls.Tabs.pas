@@ -60,6 +60,7 @@ type
     function CaptionSize(const AText: string; const AWidth: Integer): TSize;
     function WrappedCaption(const AText: string; const AWidth: Integer): string;
     function TabAt(const X, Y: Integer): Integer;
+    function DesignPageAt(const X, Y: Integer): Integer;
     procedure PaintBoxDraw(Sender: TObject; const ACanvas: ISkCanvas;
       const ADest: TRectF; const AOpacity: Single);
     procedure PaintBoxMouseDown(Sender: TObject; Button: TMouseButton;
@@ -104,6 +105,7 @@ type
     FShowContentBorder: Boolean;
     FSize: TDACTabSize;
     FStreamingHostUsed: Boolean;
+    FInsertingDetachedPage: Boolean;
     FUpdatingHeader: Boolean;
     FChromePixels: TArray<Cardinal>;
     FChromeSurface: ISkSurface;
@@ -113,6 +115,8 @@ type
     FTabWidthValue: Smallint;
     function ContentFrameRect: TRect;
     function GetActiveIndex: Integer;
+    function GetVisibleTabIndex: Integer;
+    function NeedsDetachedSelection: Boolean;
     function GetOrientation: TDACTabOrientation;
     function HeaderExtent: Integer;
     function HeaderShouldBeVisible: Boolean;
@@ -146,6 +150,8 @@ type
     procedure InvalidateTabs;
     procedure UpdateHeaderBounds;
   protected
+    procedure CMDesignHitTest(var AMessage: TCMDesignHitTest); message CM_DESIGNHITTEST;
+    procedure WMLButtonDown(var AMessage: TWMLButtonDown); message WM_LBUTTONDOWN;
     procedure CMDialogKey(var AMessage: TCMDialogKey); message CM_DIALOGKEY;
     procedure CMEnabledChanged(var AMessage: TMessage); message CM_ENABLEDCHANGED;
     procedure CMVisibleChanged(var AMessage: TMessage); message CM_VISIBLECHANGED;
@@ -155,6 +161,9 @@ type
     procedure WMEraseBkgnd(var AMessage: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WndProc(var Message: TMessage); override;
     procedure Change; override;
+    function GetImageIndex(TabIndex: Integer): Integer; override;
+    procedure SetTabIndex(Value: Integer); override;
+    procedure UpdateActivePage; override;
     procedure CreateParams(var Params: TCreateParams); override;
     procedure CreateWnd; override;
     procedure DestroyWnd; override;
@@ -186,6 +195,7 @@ type
     property Orientation: TDACTabOrientation read GetOrientation write SetOrientation default mtoHorizontal;
     property ShowContentBorder: Boolean read FShowContentBorder write SetShowContentBorder default True;
     property Size: TDACTabSize read FSize write SetSize default mtsMedium;
+    property TabIndex: Integer read GetVisibleTabIndex write SetTabIndex stored False default -1;
     property TabHeight: Smallint read FTabHeightValue write SetTabHeightValue default 0;
     property TabWidth: Smallint read FTabWidthValue write SetTabWidthValue default 0;
     property ThemeMode: TDACThemeMode read FThemeMode write SetThemeMode default dtmInherit;
@@ -196,6 +206,7 @@ implementation
 uses
   System.Math,
   System.SysUtils,
+  Vcl.Forms,
   Vcl.ExtCtrls,
   Vcl.StdCtrls,
   DAC.Components.DesignSystem.ColorTokens,
@@ -209,6 +220,7 @@ type
   TDACTabTextOverlay = class(TGraphicControl)
   private
     FHeader: TDACTabHeaderControl;
+    procedure CMDesignHitTest(var AMessage: TCMDesignHitTest); message CM_DESIGNHITTEST;
   protected
     procedure Paint; override;
   public
@@ -220,7 +232,15 @@ begin
   inherited Create(AHeader);
   FHeader := AHeader;
   Enabled := False;
+  { In design mode the VCL routes mouse messages to the top graphic child
+    even when disabled. Runtime clicks still pass through to the paint box. }
+  OnMouseDown := AHeader.PaintBoxMouseDown;
   SetSubComponent(True);
+end;
+
+procedure TDACTabTextOverlay.CMDesignHitTest(var AMessage: TCMDesignHitTest);
+begin
+  FHeader.CMDesignHitTest(AMessage);
 end;
 
 procedure TDACTabTextOverlay.Paint;
@@ -479,9 +499,23 @@ begin
   end;
 end;
 
+function TDACTabHeaderControl.DesignPageAt(const X, Y: Integer): Integer;
+begin
+  Result := -1;
+  if (FTabs = nil) or not (csDesigning in FTabs.ComponentState) or
+    ([csLoading, csDestroying] * FTabs.ComponentState <> []) or
+    not Showing or not FTabs.Enabled or (X < 0) or (Y < 0) or
+    (X >= Width) or (Y >= Height) then Exit;
+  Result := TabAt(X, Y);
+  { Like TPageControl, leave the current tab and empty space to the designer. }
+  if (Result >= 0) and ((FTabs.Pages[Result] = FTabs.ActivePage) or
+    not FTabs.Pages[Result].Enabled) then
+    Result := -1;
+end;
+
 procedure TDACTabHeaderControl.CMDesignHitTest(var AMessage: TCMDesignHitTest);
 begin
-  AMessage.Result := Ord(TabAt(AMessage.Pos.X, AMessage.Pos.Y) >= 0);
+  AMessage.Result := Ord(DesignPageAt(AMessage.XPos, AMessage.YPos) >= 0);
 end;
 
 function TDACTabHeaderControl.DoMouseWheel(Shift: TShiftState;
@@ -627,6 +661,12 @@ var
 begin
   if (Button <> mbLeft) or (FTabs = nil) then
     Exit;
+  if csDesigning in FTabs.ComponentState then
+  begin
+    LIndex := DesignPageAt(X, Y);
+    if LIndex >= 0 then FTabs.ActiveIndex := LIndex;
+    Exit;
+  end;
   LIndex := TabAt(X, Y);
   if FTabs.Enabled and (LIndex >= 0) and (LIndex < FTabs.PageCount) and
     FTabs.Pages[LIndex].Enabled then
@@ -827,6 +867,32 @@ begin
   InvalidateTabs;
 end;
 
+{ The designer can address the streamed page control itself. The native
+  TCM_HITTEST rectangles do not describe the custom header. }
+procedure TDACTabs.CMDesignHitTest(var AMessage: TCMDesignHitTest);
+begin
+  AMessage.Result := Ord((FHeader <> nil) and
+    (FHeader.DesignPageAt(AMessage.XPos - FHeader.Left,
+      AMessage.YPos - FHeader.Top) >= 0));
+end;
+
+procedure TDACTabs.WMLButtonDown(var AMessage: TWMLButtonDown);
+var
+  LIndex: Integer;
+begin
+  if (csDesigning in ComponentState) and (FHeader <> nil) then
+  begin
+    LIndex := FHeader.DesignPageAt(AMessage.XPos - FHeader.Left,
+      AMessage.YPos - FHeader.Top);
+    if LIndex >= 0 then
+    begin
+      ActiveIndex := LIndex;
+      Exit;
+    end;
+  end;
+  inherited;
+end;
+
 procedure TDACTabs.CMDialogKey(var AMessage: TCMDialogKey);
 begin
   if (Focused or Winapi.Windows.IsChild(Handle, Winapi.Windows.GetFocus)) and
@@ -1024,6 +1090,23 @@ procedure TDACTabs.CreateParams(var Params: TCreateParams);
 var
   LStreamingWithoutHost: Boolean;
 begin
+  if FInsertingDetachedPage and (Parent <> nil) then
+  begin
+    { TWinControl.CreateParams would ask the disconnected parent for its
+      own HWND. This hidden tab window exists only during InsertObject. }
+    InitCommonControl(ICC_TAB_CLASSES);
+    FillChar(Params, SizeOf(Params), 0);
+    Params.WindowClass.hInstance := HInstance;
+    StrPCopy(Params.WinClassName, ClassName);
+    CreateSubClass(Params, WC_TABCONTROL);
+    Params.Style := WS_POPUP;
+    Params.ExStyle := WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE;
+    Params.X := Left;
+    Params.Y := Top;
+    Params.Width := Width;
+    Params.Height := Height;
+    Exit;
+  end;
   LStreamingWithoutHost :=
     ([csLoading, csReading] * ComponentState <> []) and
     (Parent = nil);
@@ -1034,12 +1117,12 @@ begin
     WS_CHILD with no VCL parent (several VCL messages still consult Parent).
     Loaded destroys this transactional HWND; assigning a real Parent later
     recreates the ordinary child control and restores the saved native tabs. }
-  if LStreamingWithoutHost then
+  if LStreamingWithoutHost or FInsertingDetachedPage then
   begin
     Params.Style := (Params.Style and not WS_CHILD) or WS_POPUP;
     Params.ExStyle := Params.ExStyle or WS_EX_TOOLWINDOW or WS_EX_NOACTIVATE;
     Params.WndParent := 0;
-    FStreamingHostUsed := True;
+    FStreamingHostUsed := LStreamingWithoutHost;
   end;
 end;
 
@@ -1088,6 +1171,106 @@ begin
   FHeader.Visible := True;
 end;
 
+function TDACTabs.NeedsDetachedSelection: Boolean;
+var
+  LHost: TWinControl;
+begin
+  Result := False;
+  if HandleAllocated or (ParentWindow <> 0) or
+    ([csLoading, csReading] * ComponentState <> []) then Exit;
+  LHost := Parent;
+  while LHost <> nil do
+  begin
+    if LHost.HandleAllocated or (LHost.ParentWindow <> 0) or
+      (LHost is TCustomForm) then Exit;
+    LHost := LHost.Parent;
+  end;
+  Result := True;
+end;
+
+function TDACTabs.GetVisibleTabIndex: Integer;
+begin
+  { The inherited getter is not virtual and always requests Handle. }
+  if not NeedsDetachedSelection then Exit(inherited TabIndex);
+  if ActivePage <> nil then Result := ActivePage.TabIndex else Result := -1;
+end;
+
+procedure TDACTabs.SetTabIndex(Value: Integer);
+var
+  I: Integer;
+begin
+  if not NeedsDetachedSelection then
+  begin
+    inherited;
+    Exit;
+  end;
+  { TPageControl.SetActivePage also calls this virtual setter. A hidden
+    active page has a PageIndex, but intentionally has no visible tab. }
+  if Value >= 0 then
+  begin
+    for I := 0 to PageCount - 1 do
+      if Pages[I].TabIndex = Value then
+      begin
+        if ActivePage <> Pages[I] then ActivePage := Pages[I];
+        Break;
+      end;
+  end
+  else if (ActivePage <> nil) and ActivePage.TabVisible then
+    ActivePage := nil;
+  if ActivePage <> nil then FActiveIndex := ActivePage.PageIndex
+  else FActiveIndex := -1;
+end;
+
+function TDACTabs.GetImageIndex(TabIndex: Integer): Integer;
+begin
+  Result := inherited GetImageIndex(TabIndex);
+  { TTabStrings.Insert asks for the image immediately before it requests
+    Handle. Bootstrap only the first native item. Once detached, VCL uses
+    its own saved string list for further inserts, edits and removals. }
+  if NeedsDetachedSelection and not (Tabs is TStringList) then
+  begin
+    FInsertingDetachedPage := True;
+    try
+      inherited CreateWnd;
+    except
+      FInsertingDetachedPage := False;
+      raise;
+    end;
+  end;
+end;
+
+procedure TDACTabs.UpdateActivePage;
+var
+  I: Integer;
+begin
+  if FInsertingDetachedPage then
+  begin
+    FInsertingDetachedPage := False;
+    { The item and its TTabSheet reference are both present now. WM_DESTROY
+      saves them for the normal TCustomTabControl.CreateWnd restoration. }
+    DestroyWnd;
+  end;
+  if not NeedsDetachedSelection then
+  begin
+    inherited;
+    Exit;
+  end;
+  if ActivePage <> nil then
+    FActiveIndex := ActivePage.PageIndex
+  else if FActiveIndex >= 0 then
+  begin
+    { An index supplied before the pages must survive earlier insertions. }
+    if FActiveIndex < PageCount then ActivePage := Pages[FActiveIndex];
+  end
+  else
+    for I := 0 to PageCount - 1 do
+      if Pages[I].TabVisible then
+      begin
+        ActivePage := Pages[I];
+        Break;
+      end;
+end;
+
 function TDACTabs.GetActiveIndex: Integer;
 begin
   if HandleAllocated then
@@ -1106,7 +1289,7 @@ begin
     the standalone root receives a VCL Parent. The temporary native streaming
     host has origin (0,0); expose that same coordinate without forcing a
     public Parent relationship. }
-  if (Parent = nil) and FStreamingHostUsed then
+  if FInsertingDetachedPage or ((Parent = nil) and FStreamingHostUsed) then
     Result := Point(0, 0)
   else
     Result := inherited GetClientOrigin;
@@ -1475,6 +1658,12 @@ begin
   FActiveIndex := AValue;
   if PageCount > 0 then
     FActiveIndex := Max(-1, Min(AValue, PageCount - 1));
+  if (PageCount > 0) and NeedsDetachedSelection then
+  begin
+    if FActiveIndex >= 0 then ActivePage := Pages[FActiveIndex]
+    else ActivePage := nil;
+    Exit;
+  end;
   if (Parent <> nil) and HandleAllocated and Parent.HandleAllocated then
   begin
     if PageCount = 0 then
